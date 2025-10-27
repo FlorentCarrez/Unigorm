@@ -78,7 +78,7 @@ const (
 type Join struct {
 	kind   JoinKind
 	source DataSource
-	on     Expr // must be EarlyExpr
+	on     BinOpExpr[BoolBinop] // must be EarlyExpr
 }
 
 func (j Join) SQLString() string {
@@ -130,7 +130,7 @@ func (j *JoinsClause) SQLString() string {
 	return prevStr
 }
 
-func (j *JoinsClause) Join(joinKind JoinKind, source DataSource, on Expr) *JoinsClause {
+func (j *JoinsClause) Join(joinKind JoinKind, source DataSource, on BinOpExpr[BoolBinop]) *JoinsClause {
 	if len(j.joins) == 0 {
 		j.from = j.prev
 	}
@@ -141,13 +141,13 @@ func (j *JoinsClause) Join(joinKind JoinKind, source DataSource, on Expr) *Joins
 
 	return j
 }
-func (j *JoinsClause) DefaultJoin(source DataSource, on Expr) *JoinsClause {
+func (j *JoinsClause) DefaultJoin(source DataSource, on BinOpExpr[BoolBinop]) *JoinsClause {
 	return j.Join(INNER, source, on)
 }
 
 type WhereClause struct {
-	GroupByClause      // Where is optional, so it can be GroupByClause instead
-	condition     Expr // condition must be EarlyExpr
+	GroupByClause                      // Where is optional, so it can be GroupByClause instead
+	condition     BinOpExpr[BoolBinop] // condition must be EarlyExpr
 }
 
 func (w *WhereClause) Prev() State {
@@ -168,7 +168,7 @@ func (w *WhereClause) SQLString() string {
 	return fmt.Sprintf("%s WHERE %s", prevStr, w.condition.SQLString())
 }
 
-func (w *WhereClause) Where(condition Expr) *GroupByClause {
+func (w *WhereClause) Where(condition BinOpExpr[BoolBinop]) *GroupByClause {
 	w.condition = condition
 	return newState[GroupByClause](w)
 }
@@ -223,7 +223,7 @@ func (g *GroupByClause) GroupBy(exprs ...Expr) *HavingClause {
 
 type HavingClause struct {
 	OrderByClause
-	condition Expr
+	condition BinOpExpr[BoolBinop]
 }
 
 func (h *HavingClause) Prev() State { return h.prev }
@@ -236,7 +236,7 @@ func (h *HavingClause) SQLString() string {
 	return fmt.Sprintf("%s HAVING %v", prevStr, h.condition.SQLString())
 }
 
-func (h *HavingClause) Having(condition Expr) State {
+func (h *HavingClause) Having(condition BinOpExpr[BoolBinop]) State {
 	h.condition = condition
 	return newState[OrderByClause](h)
 }
