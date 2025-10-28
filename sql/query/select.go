@@ -435,11 +435,9 @@ func newState[
 		*S
 		State
 		SetPrev(State)
-		setFirst(State)
 	},
 ](prev State) PtrS {
 	var state PtrS = new(S)
 	state.SetPrev(prev)
-	state.setFirst(state)
 	return state
 }

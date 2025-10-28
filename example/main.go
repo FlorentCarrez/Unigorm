@@ -16,7 +16,7 @@ func main() {
 		panic(err)
 	}
 
-	sqlQuery := query.NewRawQuery[query.DefaultConfig](db).
+	sqlQuery := query.NewRawBuilder[query.DefaultConfig](db).
 		Select(query.Field("relation.name"), query.Field("role.name"), query.Field("relation_type")).
 		From(query.Table("user_relations")).
 		Join(
@@ -34,40 +34,7 @@ func main() {
 
 	fmt.Println(sqlQuery)
 
-	query, args := sqlQuery.SQLCode()
-	rows, err := sqlQuery.DB().Query(query, args...)
+	result, err := sqlQuery.Run()
 
-	if err != nil {
-		panic(err)
-	}
-
-	type Result = []any
-
-	var result []Result
-
-	for rows.Next() {
-		cols, err := rows.Columns()
-
-		if err != nil {
-			panic(err)
-		}
-
-		rowsRef := make([]any, len(cols))
-
-		for i := range rowsRef {
-			rowsRef[i] = new(any)
-		}
-
-		if err := rows.Scan(rowsRef...); err != nil {
-			panic(err)
-		}
-
-		for i, row := range rowsRef {
-			rowsRef[i] = *row.(*any)
-		}
-
-		result = append(result, rowsRef)
-	}
-
-	fmt.Println(result)
+	fmt.Println(result, err)
 }
