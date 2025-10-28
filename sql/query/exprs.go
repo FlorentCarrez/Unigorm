@@ -2,9 +2,10 @@ package query
 
 type Field string
 
-func (f Field) Expr() Expr               { return f }
-func (Field) IsEarlyExpr() bool          { return true }
-func (f Field) SQLCode() (string, []any) { return string(f), nil }
+func (f Field) Expr() Expr          { return f }
+func (Field) IsEarlyExpr() bool     { return true }
+func (f Field) InternalSQL() string { return string(f) }
+func (Field) Values() []any         { return nil }
 
 // ---------------------------------
 
@@ -14,9 +15,12 @@ type Aggregation struct {
 	Field Field
 }
 
-func (a Aggregation) SQLCode() (string, []any) {
-	field, _ := a.Field.SQLCode()
-	return a.Name + "(" + field + ")", nil
+func (a Aggregation) InternalSQL() string {
+	return a.Name + "(" + a.Field.InternalSQL() + ")"
+}
+
+func (Aggregation) Values() []any {
+	return nil
 }
 
 func (a Aggregation) Expr() Expr      { return a }
@@ -32,8 +36,12 @@ func Literal(value any) LiteralExpr {
 	return LiteralExpr{value: value}
 }
 
-func (l LiteralExpr) SQLCode() (string, []any) {
-	return placeholder, []any{l.value}
+func (l LiteralExpr) InternalSQL() string {
+	return Placeholder
+}
+
+func (l LiteralExpr) Values() []any {
+	return []any{l.value}
 }
 
 func (l LiteralExpr) Expr() Expr      { return l }
@@ -113,13 +121,12 @@ type BinOpExpr[OP BinOps] struct {
 	Right    Expr
 }
 
-func (b BinOpExpr[OP]) SQLCode() (string, []any) {
-	var (
-		leftCode, leftValues   = b.Left.SQLCode()
-		rightCode, rightValues = b.Right.SQLCode()
-	)
+func (b BinOpExpr[OP]) InternalSQL() string {
+	return b.Left.InternalSQL() + " " + b.Operator.String() + " " + b.Right.InternalSQL()
+}
 
-	return leftCode + " " + b.Operator.String() + " " + rightCode, append(leftValues, rightValues...)
+func (b BinOpExpr[OP]) Values() []any {
+	return append(b.Left.Values(), b.Right.Values()...)
 }
 
 func (b BinOpExpr[OP]) Expr() Expr { return b }
