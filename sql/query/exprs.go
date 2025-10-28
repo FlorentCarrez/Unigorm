@@ -1,14 +1,10 @@
 package query
 
-import "fmt"
-
 type Field string
 
-func (f Field) Expr() Expr      { return f }
-func (Field) IsEarlyExpr() bool { return true }
-func (f Field) SQLString() string {
-	return string(f)
-}
+func (f Field) Expr() Expr               { return f }
+func (Field) IsEarlyExpr() bool          { return true }
+func (f Field) SQLCode() (string, []any) { return string(f), nil }
 
 // ---------------------------------
 
@@ -18,8 +14,9 @@ type Aggregation struct {
 	Field Field
 }
 
-func (a Aggregation) SQLString() string {
-	return a.Name + "(" + a.Field.SQLString() + ")"
+func (a Aggregation) SQLCode() (string, []any) {
+	field, _ := a.Field.SQLCode()
+	return a.Name + "(" + field + ")", nil
 }
 
 func (a Aggregation) Expr() Expr      { return a }
@@ -35,8 +32,8 @@ func Literal(value any) LiteralExpr {
 	return LiteralExpr{value: value}
 }
 
-func (l LiteralExpr) SQLString() string {
-	return fmt.Sprint(l.value)
+func (l LiteralExpr) SQLCode() (string, []any) {
+	return placeholder, []any{l.value}
 }
 
 func (l LiteralExpr) Expr() Expr      { return l }
@@ -44,7 +41,7 @@ func (LiteralExpr) IsEarlyExpr() bool { return true }
 
 // ------------------------------------
 
-// BinOp is a basic private interface that represents all binary operators
+// BinOps is a basic private interface that represents all binary operators
 type BinOps interface {
 	Binop | BoolBinop
 	String() string
@@ -94,14 +91,35 @@ func Eq(left, right Expr) BinOpExpr[BoolBinop] {
 	}
 }
 
+func And(left, right Expr) BinOpExpr[BoolBinop] {
+	return BinOpExpr[BoolBinop]{
+		Left:     left,
+		Right:    right,
+		Operator: AND,
+	}
+}
+
+func Or(left, right Expr) BinOpExpr[BoolBinop] {
+	return BinOpExpr[BoolBinop]{
+		Left:     left,
+		Right:    right,
+		Operator: OR,
+	}
+}
+
 type BinOpExpr[OP BinOps] struct {
 	Left     Expr
 	Operator OP
 	Right    Expr
 }
 
-func (b BinOpExpr[OP]) SQLString() string {
-	return b.Left.SQLString() + " " + b.Operator.String() + " " + b.Right.SQLString()
+func (b BinOpExpr[OP]) SQLCode() (string, []any) {
+	var (
+		leftCode, leftValues   = b.Left.SQLCode()
+		rightCode, rightValues = b.Right.SQLCode()
+	)
+
+	return leftCode + " " + b.Operator.String() + " " + rightCode, append(leftValues, rightValues...)
 }
 
 func (b BinOpExpr[OP]) Expr() Expr { return b }

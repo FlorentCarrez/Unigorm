@@ -1,8 +1,8 @@
 package query
 
 type DataSource interface {
+	SQLCode
 	dataSource()
-	SQLString() string
 }
 
 type table struct {
@@ -20,27 +20,28 @@ func TableAs(name, as string) DataSource {
 
 func (table) dataSource() {}
 
-func (t table) SQLString() string {
+func (t table) SQLCode() (string, []any) {
 	sqlString := t.name
 
 	if t.as != "" {
 		sqlString += " AS " + t.as
 	}
 
-	return sqlString
+	return sqlString, nil
 }
 
 type subQuery struct {
-	State
+	Query
 	as string
 }
 
-func SubQuery(query State, as string) DataSource {
-	return subQuery{State: query, as: as}
+func SubQuery(query Query, as string) DataSource {
+	return subQuery{Query: query, as: as}
 }
 
 func (subQuery) dataSource() {}
 
-func (s subQuery) SQLString() string {
-	return "(" + s.State.SQLString() + ") AS " + s.as
+func (s subQuery) SQLCode() (string, []any) {
+	code, values := s.Query.SQLCode()
+	return "(" + code + ") AS " + s.as, values
 }
