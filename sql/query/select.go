@@ -116,21 +116,19 @@ type JoinsClause[C Config] struct {
 	joins          []Join[C]
 }
 
+func (j *JoinsClause[C]) Prev() State {
+	return j.from
+}
+
 func (j *JoinsClause[C]) SetPrev(prev State) {
 	j.from = prev
 	j.WhereClause.SetPrev(prev)
 }
 
-func (j *JoinsClause[C]) DB() *sql.DB {
-	return j.from.DB()
-}
-
-func (j *JoinsClause[C]) Prev() State {
-	return j.from
-}
+func (j *JoinsClause[C]) DB() *sql.DB { return j.Prev().DB() }
 
 func (j *JoinsClause[C]) Err() error {
-	var err error
+	err := j.Prev().Err()
 
 	for i, join := range j.joins {
 		if !join.on.IsEarlyExpr() {
@@ -194,9 +192,19 @@ func (w *WhereClause[C]) Prev() State {
 	return w.prev
 }
 
+func (w *WhereClause[C]) SetPrev(prev State) {
+	w.prev = prev
+	w.GroupByClause.SetPrev(prev)
+}
+
+func (w *WhereClause[C]) DB() *sql.DB { return w.Prev().DB() }
+
 func (w *WhereClause[C]) Err() error {
 	if !w.condition.IsEarlyExpr() {
-		return errors.New("where condition should be early expr (WHERE EarlyExpr)")
+		return errors.Join(
+			w.Prev().Err(),
+			errors.New("where condition should be early expr (WHERE EarlyExpr)"),
+		)
 	}
 
 	return nil
@@ -209,7 +217,7 @@ func (w *WhereClause[C]) InternalSQL() string {
 }
 
 func (w *WhereClause[C]) Where(condition BinOpExpr[BoolBinop], and ...BinOpExpr[BoolBinop]) *WhereClause2[C] {
-	w.GroupByClause.prev = w
+	w.GroupByClause.SetPrev(w)
 	w.condition = condition
 
 	for _, cond := range and {
@@ -221,15 +229,6 @@ func (w *WhereClause[C]) Where(condition BinOpExpr[BoolBinop], and ...BinOpExpr[
 
 func (w *WhereClause[C]) Values() []any {
 	return append(w.Prev().Values(), w.condition.Values()...)
-}
-
-func (w *WhereClause[C]) SetPrev(prev State) {
-	w.prev = prev
-	w.GroupByClause.SetPrev(prev)
-}
-
-func (w *WhereClause[C]) DB() *sql.DB {
-	return w.prev.DB()
 }
 
 type WhereClause2[C Config] WhereClause[C]
@@ -264,12 +263,8 @@ type GroupByClause[C Config] struct {
 	exprs []Expr // all expr must me EarlyExpr
 }
 
-func (g *GroupByClause[C]) Prev() State {
-	return g.prev
-}
-
 func (g *GroupByClause[C]) Err() error {
-	var err error
+	err := g.Prev().Err()
 
 	for i, expr := range g.exprs {
 		if !expr.IsEarlyExpr() {
@@ -320,10 +315,6 @@ type HavingClause[C Config] struct {
 	condition BinOpExpr[BoolBinop]
 }
 
-func (h *HavingClause[C]) Prev() State { return h.prev }
-
-func (h *HavingClause[C]) Err() error { return nil }
-
 func (h *HavingClause[C]) InternalSQL() string {
 	prevStr := h.prev.InternalSQL()
 
@@ -348,10 +339,6 @@ type OrderByClause[C Config] struct {
 	Pager[C]
 	orders []orderExpr
 }
-
-func (o *OrderByClause[C]) Prev() State { return o.prev }
-
-func (o *OrderByClause[C]) Err() error { return nil }
 
 func (o *OrderByClause[C]) InternalSQL() string {
 	prevStr := o.prev.InternalSQL()
@@ -388,9 +375,6 @@ type Pager[C Config] struct {
 	limit  *int
 	offset *int
 }
-
-func (p *Pager[C]) Prev() State { return p.prev }
-func (p *Pager[C]) Err() error  { return nil }
 
 func (p *Pager[C]) InternalSQL() string {
 	sqlString := p.prev.InternalSQL()
