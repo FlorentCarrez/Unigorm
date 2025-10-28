@@ -33,18 +33,18 @@ func (t table) InternalSQL() string {
 func (t table) Values() []any { return nil }
 
 type subQuery struct {
-	Query
+	SQLCode
 	as string
 }
 
-func SubQuery(query Query, as string) DataSource {
-	return subQuery{Query: query, as: as}
+func SubQuery(query SQLCode, as string) DataSource {
+	return subQuery{SQLCode: query, as: as}
 }
 
 func (subQuery) dataSource() {}
 
 func (s subQuery) InternalSQL() string {
-	return "(" + s.Query.InternalSQL() + ") AS " + s.as
+	return "(" + s.SQLCode.InternalSQL() + ") AS " + s.as
 }
 
-func (s subQuery) Values() []any { return s.Query.Values() }
+func (s subQuery) Values() []any { return s.SQLCode.Values() }

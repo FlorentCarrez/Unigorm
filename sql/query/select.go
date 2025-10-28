@@ -22,9 +22,10 @@ func (s *SelectQuerier[C]) SelectDistinct(selections ...Expr) *FromClause[C] {
 	return s.Select(selections...)
 }
 
-func (s *SelectQuerier[C]) DB() *sql.DB { return s.database }
-func (*SelectQuerier[C]) Prev() State   { return nil }
-func (*SelectQuerier[C]) Err() error    { return nil }
+func (s *SelectQuerier[C]) DB() *sql.DB  { return s.database }
+func (*SelectQuerier[C]) Prev() State    { return nil }
+func (s *SelectQuerier[C]) First() State { return s }
+func (*SelectQuerier[C]) Err() error     { return nil }
 
 func (s *SelectQuerier[C]) InternalSQL() string {
 	sqlString := "SELECT "
@@ -52,6 +53,10 @@ func (s *SelectQuerier[C]) Values() []any {
 type FromClause[C Config] struct {
 	prev *SelectQuerier[C]
 	from DataSource
+}
+
+func (f *FromClause[C]) First() State {
+	return f.prev.First()
 }
 
 func (f *FromClause[C]) Prev() State {
@@ -430,9 +435,11 @@ func newState[
 		*S
 		State
 		SetPrev(State)
+		setFirst(State)
 	},
 ](prev State) PtrS {
 	var state PtrS = new(S)
 	state.SetPrev(prev)
+	state.setFirst(state)
 	return state
 }

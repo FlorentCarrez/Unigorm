@@ -24,7 +24,7 @@ type SQLElement interface {
 	Values() []any
 }
 
-type Query interface {
+type SQLCode interface {
 	SQLElement
 	SQLCode() (string, []any)
 	DB() *sql.DB
@@ -52,36 +52,128 @@ func NewRawQuery[C Config](db *sql.DB) *RawQuerier[C] {
 	return &RawQuerier[C]{SelectQuerier[C]{database: db}}
 }
 
-type ClosingQuery[C Config] struct {
+type CloserTypes[C Config] interface {
+	*RawQuery[C] | *RawStmt[C]
+}
+
+type Closer[C Config, CloserT CloserTypes[C]] interface {
+	Prev() State
+	Err() error
+	SetPrev(prev State)
+	DB() *sql.DB
+	End() CloserT
+}
+
+type closingSQL[C Config, Closing CloserTypes[C]] struct {
 	prev State
 }
 
-func (c *ClosingQuery[C]) Prev() State { return c.prev }
-func (c *ClosingQuery[C]) SetPrev(prev State) {
+func (c *closingSQL[C, Closing]) End() Closing {
+	var (
+		closing Closing
+		a       any = &closing
+	)
+
+	switch closing := a.(type) {
+	case **RawQuery[C]:
+		prev := c.prev
+		var selectClause *SelectQuerier[C]
+
+		for prev != nil && selectClause == nil {
+			selectClause, _ = prev.(*SelectQuerier[C])
+
+			prev = prev.Prev()
+		}
+
+		if selectClause == nil {
+			panic("no select clause found")
+		}
+
+		*closing = &RawQuery[C]{
+			last:      c.prev,
+			returning: selectClause.selections,
+		}
+	case **RawStmt[C]:
+		*closing = &RawStmt[C]{
+			last: c.prev,
+		}
+	default:
+		panic("unreachable")
+	}
+
+	return closing
+
+}
+func (c *closingSQL[C, Cl]) Err() error  { return c.prev.Err() }
+func (c *closingSQL[C, Cl]) Prev() State { return c.prev }
+func (c *closingSQL[C, Cl]) SetPrev(prev State) {
 	c.prev = prev
 }
-func (c *ClosingQuery[C]) DB() *sql.DB {
+func (c *closingSQL[C, Cl]) DB() *sql.DB {
 	return c.prev.DB()
 }
-func (c *ClosingQuery[C]) End() RawQuery[C] {
-	return RawQuery[C]{state: c}
+
+type ClosingQuery[C Config] struct {
+	closingSQL[C, *RawQuery[C]]
 }
 
-type RawQuery[C Config] struct {
-	state  *ClosingQuery[C]
+type RawStmt[C Config] struct {
+	last   State
 	config C
 }
 
+func (r RawStmt[C]) DB() *sql.DB {
+	return r.last.DB()
+}
+
+func (r RawStmt[C]) InternalSQL() string {
+	return r.last.InternalSQL()
+}
+
+func (r RawStmt[C]) Values() []any {
+	return r.last.Values()
+}
+
+func (r RawStmt[C]) String() string {
+	panic("not implemented")
+}
+
+func (r RawStmt[C]) Returning(expr ...Expr) Closer[C, *RawQuery[C]] {
+	ret := &ReturningClause[C]{
+		closingSQL: closingSQL[C, *RawQuery[C]]{
+			prev: r.last,
+		},
+		returning: expr,
+	}
+
+	return ret
+}
+
+func (r RawStmt[C]) SQLCode() (string, []any) {
+	return r.config.Placeholder(r.InternalSQL(), r.Values())
+}
+
+type ReturningClause[C Config] struct {
+	closingSQL[C, *RawQuery[C]]
+	returning []Expr
+}
+
+type RawQuery[C Config] struct {
+	last      State
+	returning []Expr
+	config    C
+}
+
 func (r RawQuery[C]) DB() *sql.DB {
-	return r.state.DB()
+	return r.last.DB()
 }
 
 func (r RawQuery[C]) InternalSQL() string {
-	return r.state.prev.InternalSQL()
+	return r.last.InternalSQL()
 }
 
 func (r RawQuery[C]) Values() []any {
-	return r.state.prev.Values()
+	return r.last.Values()
 }
 
 func (r RawQuery[C]) String() string {

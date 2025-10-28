@@ -10,7 +10,7 @@ import (
 )
 
 func main() {
-	db, err := sql.Open("sqlite3", "example1.sqlite")
+	db, err := sql.Open("sqlite3", "example/example1.sqlite")
 
 	if err != nil {
 		panic(err)
