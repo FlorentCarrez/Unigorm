@@ -5,22 +5,22 @@ type DataSource interface {
 	dataSource()
 }
 
-type table struct {
+type TableSource struct {
 	name string
 	as   string
 }
 
-func Table(name string) DataSource {
-	return table{name: name}
+func Table(name string) TableSource {
+	return TableSource{name: name}
 }
 
-func TableAs(name, as string) DataSource {
-	return table{name: name, as: as}
+func TableAs(name, as string) TableSource {
+	return TableSource{name: name, as: as}
 }
 
-func (table) dataSource() {}
+func (TableSource) dataSource() {}
 
-func (t table) InternalSQL() string {
+func (t TableSource) InternalSQL() string {
 	sqlString := t.name
 
 	if t.as != "" {
@@ -30,7 +30,7 @@ func (t table) InternalSQL() string {
 	return sqlString
 }
 
-func (t table) Values() []any { return nil }
+func (t TableSource) Values() []any { return nil }
 
 type subQuery struct {
 	SQLCode
