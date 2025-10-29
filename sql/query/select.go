@@ -9,8 +9,8 @@ import (
 type Selecter[C Config] = SelectClause[C, *RawQuery[C]]
 
 type SelectClause[C Config, CL CloserTypes[C]] struct {
+	BasicClause
 	db         *sql.DB
-	prev       State
 	distinct   bool
 	selections []Expr
 }
@@ -22,8 +22,6 @@ func (s *SelectClause[C, CL]) DB() *sql.DB {
 
 	return s.prev.DB()
 }
-func (s *SelectClause[C, CL]) Prev() State { return s.prev }
-func (*SelectClause[C, CL]) Err() error    { return nil }
 
 func (s *SelectClause[C, CL]) InternalSQL() string {
 	code := "SELECT "
@@ -54,7 +52,7 @@ func (s *SelectClause[C, CL]) Values() []any {
 
 func (s *SelectClause[C, CL]) Select(selections ...Expr) *FromClause[C, CL] {
 	s.selections = append(s.selections, selections...)
-	return &FromClause[C, CL]{prev: s}
+	return newState[FromClause[C, CL]](s)
 }
 
 func (s *SelectClause[C, CL]) SelectDistinct(selections ...Expr) *FromClause[C, CL] {
@@ -63,19 +61,10 @@ func (s *SelectClause[C, CL]) SelectDistinct(selections ...Expr) *FromClause[C, 
 }
 
 type FromClause[C Config, CL CloserTypes[C]] struct {
-	prev *SelectClause[C, CL]
+	BasicClause
+	next Clause
 	from DataSource
 }
-
-func (f *FromClause[C, CL]) Prev() State {
-	return f.prev
-}
-
-func (f *FromClause[C, CL]) DB() *sql.DB {
-	return f.prev.DB()
-}
-
-func (f *FromClause[C, CL]) Err() error { return nil }
 
 func (f *FromClause[C, CL]) InternalSQL() string {
 	return f.prev.InternalSQL() + " FROM " + f.from.InternalSQL()
@@ -87,7 +76,6 @@ func (f *FromClause[C, CL]) Values() []any {
 
 func (f *FromClause[C, CL]) From(source DataSource) *JoinsClause[C, CL] {
 	f.from = source
-
 	return newState[JoinsClause[C, CL]](f)
 }
 
@@ -120,15 +108,15 @@ func (j Join[C, CL]) Values() []any {
 
 type JoinsClause[C Config, CL CloserTypes[C]] struct {
 	WhereClause[C, CL] // JoinsClause are optional, so it can be a WhereClause instead
-	from               State
+	from               Clause
 	joins              []Join[C, CL]
 }
 
-func (j *JoinsClause[C, CL]) Prev() State {
+func (j *JoinsClause[C, CL]) Prev() Clause {
 	return j.from
 }
 
-func (j *JoinsClause[C, CL]) SetPrev(prev State) {
+func (j *JoinsClause[C, CL]) SetPrev(prev Clause) {
 	j.from = prev
 	j.WhereClause.SetPrev(prev)
 }
@@ -192,15 +180,15 @@ func (j *JoinsClause[C, CL]) DefaultJoin(source DataSource, on BinOpExpr[BoolBin
 
 type WhereClause[C Config, CL CloserTypes[C]] struct {
 	GroupByClause[C, CL]
-	prev      State
+	prev      Clause
 	condition BinOpExpr[BoolBinop] // condition must be EarlyExpr
 }
 
-func (w *WhereClause[C, CL]) Prev() State {
+func (w *WhereClause[C, CL]) Prev() Clause {
 	return w.prev
 }
 
-func (w *WhereClause[C, CL]) SetPrev(prev State) {
+func (w *WhereClause[C, CL]) SetPrev(prev Clause) {
 	w.prev = prev
 	w.GroupByClause.SetPrev(prev)
 }
@@ -241,7 +229,7 @@ func (w *WhereClause[C, CL]) Values() []any {
 
 type WhereClause2[C Config, CL CloserTypes[C]] WhereClause[C, CL]
 
-func (w *WhereClause2[C, CL]) Prev() State {
+func (w *WhereClause2[C, CL]) Prev() Clause {
 	return w.prev
 }
 
@@ -397,25 +385,19 @@ func (p *Pager[C, CL]) Values() []any {
 func (p *Pager[C, CL]) Limit(limit int) Closer[C, CL] {
 	p.pagination.SetLimit(limit)
 
-	return &closingSQL[C, CL]{
-		prev: p,
-	}
+	return newClosingSQL[C, CL](p)
 }
 
 func (p *Pager[C, CL]) Offset(offset int) Closer[C, CL] {
 	p.pagination.SetOffset(offset)
-	return &closingSQL[C, CL]{
-		prev: p,
-	}
+	return newClosingSQL[C, CL](p)
 }
 
 func (p *Pager[C, CL]) Page(offset int, limit int) Closer[C, CL] {
 	p.pagination.SetOffset(offset)
 	p.pagination.SetLimit(limit)
 
-	return &closingSQL[C, CL]{
-		prev: p,
-	}
+	return newClosingSQL[C, CL](p)
 }
 
 type ClosingQuery[C Config] = closingSQL[C, *RawQuery[C]]
@@ -424,14 +406,23 @@ func newState[
 	S any,
 	PtrS interface {
 		*S
-		State
-		SetPrev(State)
+		Clause
+		SetPrev(Clause)
 	},
-](prev State) PtrS {
+](prev interface {
+	Clause
+	SetNext(Clause)
+}) PtrS {
 	var state PtrS = new(S)
 
-	if init, ok := State(state).(interface{ SelfInit() }); ok {
+	if init, ok := Clause(state).(interface{ SelfInit() }); ok {
 		init.SelfInit()
+	}
+
+	if p, ok := prev.(interface{ setNext(PtrS) }); ok {
+		p.setNext(state)
+	} else {
+		prev.SetNext(state)
 	}
 
 	state.SetPrev(prev)

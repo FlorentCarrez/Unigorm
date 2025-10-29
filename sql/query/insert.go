@@ -6,11 +6,29 @@ import (
 	"fmt"
 )
 
+type test[C Config] struct{}
+
+func (test[C]) AddConflictResolver(last EditableClause, conflict EditableClause) error {
+	for last != nil {
+		if inserter, ok := last.(*InsertClause[C]); ok {
+			conflict.SetPrev(inserter)
+			conflict.SetNext(inserter.next)
+			inserter.next = conflict
+			return nil
+		}
+	}
+
+	return errors.New("no insert clause - conflict can only be resolved on insert clause")
+}
+
+type OnConflict[C Config] struct {
+}
+
 type Inserter[C Config] = InsertClause[C]
 
 type InsertClause[C Config] struct {
+	BasicClause
 	db    *sql.DB
-	prev  State // foreshadowing the needs for the Update clause
 	table TableSource
 	cols  []Field
 }
@@ -30,19 +48,19 @@ func (i *InsertClause[C]) InternalSQL() string {
 }
 func (i *InsertClause[C]) Values() []any { return nil }
 
-func (i *InsertClause[C]) DB() *sql.DB { return i.db }
-func (i *InsertClause[C]) Prev() State { return nil }
-func (i *InsertClause[C]) Err() error  { return nil }
+func (i *InsertClause[C]) DB() *sql.DB  { return i.db }
+func (i *InsertClause[C]) Prev() Clause { return nil }
+func (i *InsertClause[C]) Err() error   { return nil }
 
 func (i *InsertClause[C]) InsertInto(table TableSource, cols []Field) *InsertValues[C] {
 	i.table = table
 	i.cols = cols
 
-	return &InsertValues[C]{inserter: i}
+	return newState[InsertValues[C]](i)
 }
 
 type InsertValues[C Config] struct {
-	inserter *InsertClause[C]
+	GenericBasicClause[*InsertClause[C], Clause]
 	isSelect bool
 	values   []Expr // must be early expr
 }
@@ -80,10 +98,6 @@ func (i *InsertValues[C]) Values() []any {
 	return values
 }
 
-func (i *InsertValues[C]) DB() *sql.DB { return i.inserter.DB() }
-
-func (i *InsertValues[C]) Prev() State { return i.inserter }
-
 func (i *InsertValues[C]) Err() error {
 	if i.isSelect {
 		return i.Prev().Err()
@@ -112,10 +126,15 @@ func (i *InsertValues[C]) With(values ...Expr) {
 
 func (i *InsertValues[C]) selectClause() *SelectClause[C, *RawStmt[C]] {
 	i.isSelect = true
-	return &SelectClause[C, *RawStmt[C]]{
-		prev: i.Prev(),
-		db:   i.DB(),
+
+	selectClause := &SelectClause[C, *RawStmt[C]]{
+		BasicClause: BasicClause{prev: i.Prev()},
+		db:          i.DB(),
 	}
+
+	i.prev.SetNext(selectClause)
+
+	return selectClause
 }
 
 func (i *InsertValues[C]) Select(field ...Expr) *FromClause[C, *RawStmt[C]] {

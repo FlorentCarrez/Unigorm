@@ -17,7 +17,7 @@ func NewRawBuilder[C Config](db *sql.DB) *RawBuilder[C] {
 }
 
 type RawQuery[C Config] struct {
-	last      State
+	last      Clause
 	returning []Expr
 	config    C
 }
@@ -84,7 +84,7 @@ func (r RawQuery[C]) Run() ([]map[string]any, error) {
 // ------- stmt
 
 type RawStmt[C Config] struct {
-	last   State
+	last   Clause
 	config C
 }
 
@@ -124,20 +124,16 @@ func (r ReturningRawStmt[C]) Returning(expr ...Expr) Closer[C, *RawQuery[C]] {
 	returning := r.config.Returning()
 
 	if returning == nil {
-		return &ClosingQuery[C]{
-			prev: errorState{
-				State: r.last,
-				msg:   "No Returning clause - impossible to use a returning clause with that SQL configuration",
-			},
-		}
+		return newClosingSQL[C, *RawQuery[C]](errorState{
+			Clause: r.last,
+			msg:    "No Returning clause - impossible to use a returning clause with that SQL configuration",
+		})
 	}
 
 	returning.SetPrev(r.last)
 	returning.SetReturning(expr...)
 
-	return &ClosingQuery[C]{
-		prev: returning,
-	}
+	return newClosingSQL[C, *RawQuery[C]](returning)
 }
 
 type returningClause[C Config] struct {

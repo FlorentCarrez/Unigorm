@@ -7,15 +7,30 @@ type CloserTypes[C Config] interface {
 }
 
 type Closer[C Config, CloserT CloserTypes[C]] interface {
-	Prev() State
+	Prev() Clause
 	Err() error
-	SetPrev(prev State)
+	SetPrev(prev Clause)
 	DB() *sql.DB
 	End() CloserT
 }
 
+type GenericBasicClause[P, N Clause] struct {
+	prev P
+	next N
+}
+
+type BasicClause = GenericBasicClause[Clause, Clause]
+
 type closingSQL[C Config, Closing CloserTypes[C]] struct {
-	prev State
+	BasicClause
+}
+
+func newClosingSQL[C Config, Closing CloserTypes[C]](p Clause) *closingSQL[C, Closing] {
+	return &closingSQL[C, Closing]{
+		BasicClause: BasicClause{
+			prev: p,
+		},
+	}
 }
 
 func (c *closingSQL[C, Closing]) End() Closing {
@@ -63,7 +78,11 @@ func (c *closingSQL[C, Closing]) End() Closing {
 
 // Helper method. Overriding one of them means overriding all of them
 
-func (c *closingSQL[C, Cl]) Err() error         { return c.prev.Err() }
-func (c *closingSQL[C, Cl]) Prev() State        { return c.prev }
-func (c *closingSQL[C, Cl]) SetPrev(prev State) { c.prev = prev }
-func (c *closingSQL[C, Cl]) DB() *sql.DB        { return c.prev.DB() }
+func (c *GenericBasicClause[P, N]) Err() error          { return c.prev.Err() }
+func (c *GenericBasicClause[P, N]) Prev() Clause        { return c.prev }
+func (c *GenericBasicClause[P, N]) Next() Clause        { return c.next }
+func (c *GenericBasicClause[P, N]) setNext(next N)      { c.next = next }
+func (c *GenericBasicClause[P, N]) setPrev(prev P)      { c.prev = prev }
+func (c *GenericBasicClause[P, N]) SetNext(next Clause) { c.setNext(next.(N)) }
+func (c *GenericBasicClause[P, N]) SetPrev(prev Clause) { c.setPrev(prev.(P)) }
+func (c *GenericBasicClause[P, N]) DB() *sql.DB         { return c.prev.DB() }

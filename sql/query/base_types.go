@@ -63,8 +63,8 @@ func (p *pagination) Offset() *int {
 }
 
 type Returning interface {
-	State
-	SetPrev(prev State)
+	Clause
+	SetPrev(prev Clause)
 	SetReturning(expr ...Expr)
 }
 
@@ -117,15 +117,22 @@ type Expr interface {
 	IsEarlyExpr() bool
 }
 
-type State interface {
+type Clause interface {
 	SQLElement
 	DB() *sql.DB
-	Prev() State
+	Prev() Clause
+	Next() Clause
 	Err() error
 }
 
+type EditableClause interface {
+	Clause
+	SetPrev(prev Clause)
+	SetNext(next Clause)
+}
+
 type errorState struct {
-	State
+	Clause
 	msg string
 }
 
