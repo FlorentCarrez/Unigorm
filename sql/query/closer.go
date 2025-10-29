@@ -3,7 +3,7 @@ package query
 import "database/sql"
 
 type CloserTypes[C Config] interface {
-	*RawQuery[C] | *RawStmt[C]
+	*RawQuery[C] | *RawStmt[C] | *ReturningRawStmt[C]
 }
 
 type Closer[C Config, CloserT CloserTypes[C]] interface {
@@ -27,10 +27,10 @@ func (c *closingSQL[C, Closing]) End() Closing {
 	switch closing := a.(type) {
 	case **RawQuery[C]:
 		prev := c.prev
-		var selectClause *SelectQuerier[C]
+		var selectClause *Selecter[C]
 
 		for prev != nil && selectClause == nil {
-			selectClause, _ = prev.(*SelectQuerier[C])
+			selectClause, _ = prev.(*Selecter[C])
 
 			prev = prev.Prev()
 		}
@@ -47,6 +47,12 @@ func (c *closingSQL[C, Closing]) End() Closing {
 		*closing = &RawStmt[C]{
 			last: c.prev,
 		}
+	case **ReturningRawStmt[C]:
+		*closing = &ReturningRawStmt[C]{
+			RawStmt[C]{
+				last: c.prev,
+			},
+		}
 	default:
 		panic("unreachable")
 	}
@@ -54,13 +60,10 @@ func (c *closingSQL[C, Closing]) End() Closing {
 	return closing
 
 }
-func (c *closingSQL[C, Cl]) Err() error  { return c.prev.Err() }
-func (c *closingSQL[C, Cl]) Prev() State { return c.prev }
-func (c *closingSQL[C, Cl]) SetPrev(prev State) {
-	c.prev = prev
-}
-func (c *closingSQL[C, Cl]) DB() *sql.DB {
-	return c.prev.DB()
-}
 
-type ClosingQuery[C Config] = closingSQL[C, *RawQuery[C]]
+// Helper method. Overriding one of them means overriding all of them
+
+func (c *closingSQL[C, Cl]) Err() error         { return c.prev.Err() }
+func (c *closingSQL[C, Cl]) Prev() State        { return c.prev }
+func (c *closingSQL[C, Cl]) SetPrev(prev State) { c.prev = prev }
+func (c *closingSQL[C, Cl]) DB() *sql.DB        { return c.prev.DB() }
