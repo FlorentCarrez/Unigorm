@@ -16,7 +16,9 @@ func main() {
 		panic(err)
 	}
 
-	sqlQuery := query.NewRawBuilder[query.DefaultConfig](db).
+	rawBuilder := query.NewRawBuilder[query.DefaultConfig](db)
+
+	sqlQuery := rawBuilder.
 		Select(query.Field("relation.name"), query.Field("role.name"), query.Field("relation_type")).
 		From(query.Table("user_relations")).
 		Join(
@@ -38,4 +40,16 @@ func main() {
 	result, err := sqlQuery.Run()
 
 	fmt.Println(result, err)
+
+	insertStmt := rawBuilder.
+		InsertInto(query.Table("toto"), []query.Field{"f1", "f2"}).
+		Select(query.Field("f1"), query.Field("f2")).
+		From(query.Table("toto2")).
+		Where(
+			query.Eq(query.Field("f1"), query.Literal(1)),
+		).Or(query.Eq(query.Field("f2"), query.Literal(2))).
+		End()
+
+	fmt.Println(insertStmt)
+	fmt.Println(insertStmt.SQLCode())
 }
