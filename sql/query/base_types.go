@@ -8,15 +8,73 @@ import (
 
 const Placeholder = "\x00"
 
+type Pagination interface {
+	SQLElement
+	SetLimit(limit int)
+	SetOffset(offset int)
+	Limit() *int
+	Offset() *int
+}
+
+type pagination struct {
+	limit  *int
+	offset *int
+}
+
+func (p *pagination) InternalSQL() string {
+	var code string
+
+	if p.limit != nil {
+		code += " LIMIT " + Placeholder
+	}
+
+	if p.offset != nil {
+		code += " OFFSET " + Placeholder
+	}
+
+	return code
+}
+func (p *pagination) Values() []any {
+	var values []any
+
+	if p.limit != nil {
+		values = append(values, *p.limit)
+	}
+
+	if p.offset != nil {
+		values = append(values, *p.offset)
+	}
+
+	return values
+}
+
+func (p *pagination) SetLimit(limit int) {
+	p.limit = &limit
+}
+func (p *pagination) SetOffset(offset int) {
+	p.offset = &offset
+}
+func (p *pagination) Limit() *int {
+	return p.limit
+}
+func (p *pagination) Offset() *int {
+	return p.offset
+}
+
 type Config interface {
 	~struct{}
 	Placeholder(query string, args []any) (string, []any)
+	Pagination() Pagination
 }
 
 type DefaultConfig struct{}
 
 func (DefaultConfig) Placeholder(query string, args []any) (string, []any) {
 	return strings.ReplaceAll(query, Placeholder, "?"), args
+}
+
+func (DefaultConfig) Pagination() Pagination {
+	return &pagination{}
 }
 
 type SQLElement interface {
