@@ -30,6 +30,7 @@ func main() {
 		Where(
 			query.Eq(query.Field("source_user_id"), query.Literal(1)),
 		).
+		Limit(1).
 		End()
 
 	fmt.Println(sqlQuery)
