@@ -84,8 +84,9 @@ func (r RawQuery[C]) Run() ([]map[string]any, error) {
 // ------- stmt
 
 type RawStmt[C Config] struct {
-	last   Clause
-	config C
+	last     Clause
+	prepared bool
+	config   C
 }
 
 func (r RawStmt[C]) DB() *sql.DB {
@@ -103,15 +104,39 @@ func (r RawStmt[C]) Values() []any {
 func (r RawStmt[C]) String() string { return Stringify(r) }
 
 func (r RawStmt[C]) SQLCode() (string, []any) {
+	r.prepare()
 	return r.config.Placeholder(r.InternalSQL(), r.Values())
 }
 
+func (r RawStmt[C]) prepare() {
+	if r.prepared {
+		return
+	}
+
+	first := r.last
+
+	for first.Prev() != nil {
+		first = first.Prev()
+	}
+
+	if inserter, ok := first.(*Inserter[C]); ok {
+		if err := r.config.HandleConflict(inserter); err != nil {
+			r.last = errorState{
+				Clause: r.last,
+				msg:    err.Error(),
+			}
+		}
+	}
+}
+
 func (r RawStmt[C]) Run() (sql.Result, error) {
-	code, values := r.SQLCode()
+	r.prepare()
 
 	if err := r.last.Err(); err != nil {
 		return nil, err
 	}
+
+	code, values := r.SQLCode()
 
 	return r.DB().Exec(code, values...)
 }

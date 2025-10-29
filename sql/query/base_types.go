@@ -68,11 +68,16 @@ type Returning interface {
 	SetReturning(expr ...Expr)
 }
 
-type Config interface {
-	~struct{}
+type ConfigMethods interface {
 	Placeholder(query string, args []any) (string, []any)
 	Pagination() Pagination
+	HandleConflict(inserter GenericInsert) error
 	Returning() Returning
+}
+
+type Config interface {
+	~struct{}
+	ConfigMethods
 }
 
 type DefaultConfig struct{}
@@ -83,6 +88,30 @@ func (DefaultConfig) Placeholder(query string, args []any) (string, []any) {
 
 func (DefaultConfig) Pagination() Pagination {
 	return &pagination{}
+}
+
+func (DefaultConfig) HandleConflict(i GenericInsert) error {
+	if i == nil {
+		return errors.New("inserter is nil")
+	}
+
+	conflict := i.getConflictHandler()
+
+	if conflict == nil {
+		return nil // we do nothing
+	}
+
+	inserter, ok := i.(*InsertClause[DefaultConfig])
+
+	if !ok {
+		return errors.New("inserter is not an InsertClause compatible with that config")
+	}
+
+	conflict.SetPrev(inserter)
+	conflict.SetNext(inserter.Next())
+	inserter.SetNext(conflict)
+
+	return nil
 }
 
 func (DefaultConfig) Returning() Returning {

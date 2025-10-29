@@ -6,32 +6,27 @@ import (
 	"fmt"
 )
 
-type test[C Config] struct{}
-
-func (test[C]) AddConflictResolver(last EditableClause, conflict EditableClause) error {
-	for last != nil {
-		if inserter, ok := last.(*InsertClause[C]); ok {
-			conflict.SetPrev(inserter)
-			conflict.SetNext(inserter.next)
-			inserter.next = conflict
-			return nil
-		}
-	}
-
-	return errors.New("no insert clause - conflict can only be resolved on insert clause")
+type OnConflict[C Config] struct {
 }
 
-type OnConflict[C Config] struct {
+type GenericInsert interface {
+	EditableClause
+	getConflictHandler() EditableClause
+	insertClause()
 }
 
 type Inserter[C Config] = InsertClause[C]
 
 type InsertClause[C Config] struct {
 	BasicClause
-	db    *sql.DB
-	table TableSource
-	cols  []Field
+	db              *sql.DB
+	table           TableSource
+	cols            []Field
+	conflictHandler EditableClause // TODO
 }
+
+func (i *InsertClause[C]) insertClause()                      {}
+func (i *InsertClause[C]) getConflictHandler() EditableClause { return i.conflictHandler }
 
 func (i *InsertClause[C]) InternalSQL() string {
 	code := "INSERT INTO " + i.table.InternalSQL() + " ("
