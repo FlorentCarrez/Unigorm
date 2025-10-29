@@ -2,6 +2,7 @@ package query
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -61,10 +62,17 @@ func (p *pagination) Offset() *int {
 	return p.offset
 }
 
+type Returning interface {
+	State
+	SetPrev(prev State)
+	SetReturning(expr ...Expr)
+}
+
 type Config interface {
 	~struct{}
 	Placeholder(query string, args []any) (string, []any)
 	Pagination() Pagination
+	Returning() Returning
 }
 
 type DefaultConfig struct{}
@@ -75,6 +83,10 @@ func (DefaultConfig) Placeholder(query string, args []any) (string, []any) {
 
 func (DefaultConfig) Pagination() Pagination {
 	return &pagination{}
+}
+
+func (DefaultConfig) Returning() Returning {
+	return &returningClause[DefaultConfig]{}
 }
 
 type SQLElement interface {
@@ -110,4 +122,13 @@ type State interface {
 	DB() *sql.DB
 	Prev() State
 	Err() error
+}
+
+type errorState struct {
+	State
+	msg string
+}
+
+func (e errorState) Err() error {
+	return errors.New(e.msg)
 }

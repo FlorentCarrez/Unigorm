@@ -42,6 +42,11 @@ func (r RawQuery[C]) SQLCode() (string, []any) {
 
 func (r RawQuery[C]) Run() ([]map[string]any, error) {
 	code, values := r.SQLCode()
+
+	if err := r.last.Err(); err != nil {
+		return nil, err
+	}
+
 	rows, err := r.DB().Query(code, values...)
 
 	if err != nil {
@@ -102,7 +107,13 @@ func (r RawStmt[C]) SQLCode() (string, []any) {
 }
 
 func (r RawStmt[C]) Run() (sql.Result, error) {
-	return r.DB().Exec(r.InternalSQL(), r.Values()...)
+	code, values := r.SQLCode()
+
+	if err := r.last.Err(); err != nil {
+		return nil, err
+	}
+
+	return r.DB().Exec(code, values...)
 }
 
 type ReturningRawStmt[C Config] struct {
@@ -110,17 +121,60 @@ type ReturningRawStmt[C Config] struct {
 }
 
 func (r ReturningRawStmt[C]) Returning(expr ...Expr) Closer[C, *RawQuery[C]] {
-	ret := &ReturningClause[C]{
-		closingSQL: closingSQL[C, *RawQuery[C]]{
-			prev: r.last,
-		},
-		returning: expr,
+	returning := r.config.Returning()
+
+	if returning == nil {
+		return &ClosingQuery[C]{
+			prev: errorState{
+				State: r.last,
+				msg:   "No Returning clause - impossible to use a returning clause with that SQL configuration",
+			},
+		}
 	}
 
-	return ret
+	returning.SetPrev(r.last)
+	returning.SetReturning(expr...)
+
+	return &ClosingQuery[C]{
+		prev: returning,
+	}
 }
 
-type ReturningClause[C Config] struct {
+type returningClause[C Config] struct {
 	closingSQL[C, *RawQuery[C]]
 	returning []Expr
+}
+
+func (r *returningClause[C]) InternalSQL() string {
+	code := r.Prev().InternalSQL()
+
+	if len(r.returning) == 0 {
+		return code
+	}
+
+	code += " RETURNING ("
+
+	for idx, val := range r.returning {
+		code += val.InternalSQL()
+
+		if idx < len(r.returning)-1 {
+			code += ","
+		}
+	}
+
+	return code + ")"
+}
+
+func (r *returningClause[C]) Values() []any {
+	values := r.Prev().Values()
+
+	for _, val := range r.returning {
+		values = append(values, val.Values()...)
+	}
+
+	return values
+}
+
+func (r *returningClause[C]) SetReturning(expr ...Expr) {
+	r.returning = expr
 }
