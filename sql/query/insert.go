@@ -6,13 +6,16 @@ import (
 	"fmt"
 )
 
-type Inserter[C Config] struct {
+type Inserter[C Config] = InsertClause[C]
+
+type InsertClause[C Config] struct {
 	db    *sql.DB
+	prev  State // foreshadowing the needs for the Update clause
 	table TableSource
 	cols  []Field
 }
 
-func (i *Inserter[C]) InternalSQL() string {
+func (i *InsertClause[C]) InternalSQL() string {
 	code := "INSERT INTO " + i.table.InternalSQL() + " ("
 
 	for idx, col := range i.cols {
@@ -25,13 +28,13 @@ func (i *Inserter[C]) InternalSQL() string {
 
 	return code + ")"
 }
-func (i *Inserter[C]) Values() []any { return nil }
+func (i *InsertClause[C]) Values() []any { return nil }
 
-func (i *Inserter[C]) DB() *sql.DB { return i.db }
-func (i *Inserter[C]) Prev() State { return nil }
-func (i *Inserter[C]) Err() error  { return nil }
+func (i *InsertClause[C]) DB() *sql.DB { return i.db }
+func (i *InsertClause[C]) Prev() State { return nil }
+func (i *InsertClause[C]) Err() error  { return nil }
 
-func (i *Inserter[C]) InsertInto(table TableSource, cols []Field) *InsertValues[C] {
+func (i *InsertClause[C]) InsertInto(table TableSource, cols []Field) *InsertValues[C] {
 	i.table = table
 	i.cols = cols
 
@@ -39,7 +42,7 @@ func (i *Inserter[C]) InsertInto(table TableSource, cols []Field) *InsertValues[
 }
 
 type InsertValues[C Config] struct {
-	inserter *Inserter[C]
+	inserter *InsertClause[C]
 	isSelect bool
 	values   []Expr // must be early expr
 }

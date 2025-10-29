@@ -2,16 +2,18 @@ package query
 
 import (
 	"database/sql"
-	"fmt"
-	"strings"
 )
 
 type RawBuilder[C Config] struct {
 	Selecter[C]
+	Inserter[C]
 }
 
 func NewRawBuilder[C Config](db *sql.DB) *RawBuilder[C] {
-	return &RawBuilder[C]{Selecter[C]{db: db}}
+	return &RawBuilder[C]{
+		Selecter[C]{db: db},
+		Inserter[C]{db: db},
+	}
 }
 
 type RawQuery[C Config] struct {
@@ -32,15 +34,7 @@ func (r RawQuery[C]) Values() []any {
 	return r.last.Values()
 }
 
-func (r RawQuery[C]) String() string {
-	code := r.InternalSQL()
-
-	for _, v := range r.Values() {
-		code = strings.Replace(code, Placeholder, fmt.Sprint(v), 1)
-	}
-
-	return code
-}
+func (r RawQuery[C]) String() string { return Stringify(r) }
 
 func (r RawQuery[C]) SQLCode() (string, []any) {
 	return r.config.Placeholder(r.InternalSQL(), r.Values())
@@ -101,9 +95,7 @@ func (r RawStmt[C]) Values() []any {
 	return r.last.Values()
 }
 
-func (r RawStmt[C]) String() string {
-	panic("not implemented")
-}
+func (r RawStmt[C]) String() string { return Stringify(r) }
 
 func (r RawStmt[C]) SQLCode() (string, []any) {
 	return r.config.Placeholder(r.InternalSQL(), r.Values())

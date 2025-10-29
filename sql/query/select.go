@@ -26,17 +26,21 @@ func (s *SelectClause[C, CL]) Prev() State { return s.prev }
 func (*SelectClause[C, CL]) Err() error    { return nil }
 
 func (s *SelectClause[C, CL]) InternalSQL() string {
-	sqlString := "SELECT "
+	code := "SELECT "
+
+	if s.prev != nil {
+		code = s.prev.InternalSQL() + " " + code
+	}
 
 	for i, selection := range s.selections {
-		sqlString += selection.InternalSQL()
+		code += selection.InternalSQL()
 
 		if i < len(s.selections)-1 {
-			sqlString += ", "
+			code += ", "
 		}
 	}
 
-	return sqlString
+	return code
 }
 func (s *SelectClause[C, CL]) Values() []any {
 	var values []any
