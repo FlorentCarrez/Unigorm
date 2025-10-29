@@ -7,11 +7,11 @@ import (
 )
 
 type RawBuilder[C Config] struct {
-	SelectQuerier[C]
+	Selecter[C]
 }
 
 func NewRawBuilder[C Config](db *sql.DB) *RawBuilder[C] {
-	return &RawBuilder[C]{SelectQuerier[C]{database: db}}
+	return &RawBuilder[C]{Selecter[C]{db: db}}
 }
 
 type RawQuery[C Config] struct {
@@ -105,7 +105,19 @@ func (r RawStmt[C]) String() string {
 	panic("not implemented")
 }
 
-func (r RawStmt[C]) Returning(expr ...Expr) Closer[C, *RawQuery[C]] {
+func (r RawStmt[C]) SQLCode() (string, []any) {
+	return r.config.Placeholder(r.InternalSQL(), r.Values())
+}
+
+func (r RawStmt[C]) Run() (sql.Result, error) {
+	return r.DB().Exec(r.InternalSQL(), r.Values()...)
+}
+
+type ReturningRawStmt[C Config] struct {
+	RawStmt[C]
+}
+
+func (r ReturningRawStmt[C]) Returning(expr ...Expr) Closer[C, *RawQuery[C]] {
 	ret := &ReturningClause[C]{
 		closingSQL: closingSQL[C, *RawQuery[C]]{
 			prev: r.last,
@@ -114,14 +126,6 @@ func (r RawStmt[C]) Returning(expr ...Expr) Closer[C, *RawQuery[C]] {
 	}
 
 	return ret
-}
-
-func (r RawStmt[C]) SQLCode() (string, []any) {
-	return r.config.Placeholder(r.InternalSQL(), r.Values())
-}
-
-func (r RawStmt[C]) Run() (sql.Result, error) {
-	return r.DB().Exec(r.InternalSQL(), r.Values()...)
 }
 
 type ReturningClause[C Config] struct {

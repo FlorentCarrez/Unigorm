@@ -6,28 +6,26 @@ import (
 	"fmt"
 )
 
-type SelectQuerier[C Config] struct {
-	database   *sql.DB
+type Selecter[C Config] = SelectClause[C, *RawQuery[C]]
+
+type SelectClause[C Config, CL CloserTypes[C]] struct {
+	db         *sql.DB
+	prev       State
 	distinct   bool
 	selections []Expr
 }
 
-func (s *SelectQuerier[C]) Select(selections ...Expr) *FromClause[C] {
-	s.selections = append(s.selections, selections...)
-	return &FromClause[C]{prev: s}
+func (s *SelectClause[C, CL]) DB() *sql.DB {
+	if s.db != nil {
+		return s.db
+	}
+
+	return s.prev.DB()
 }
+func (s *SelectClause[C, CL]) Prev() State { return s.prev }
+func (*SelectClause[C, CL]) Err() error    { return nil }
 
-func (s *SelectQuerier[C]) SelectDistinct(selections ...Expr) *FromClause[C] {
-	s.distinct = true
-	return s.Select(selections...)
-}
-
-func (s *SelectQuerier[C]) DB() *sql.DB  { return s.database }
-func (*SelectQuerier[C]) Prev() State    { return nil }
-func (s *SelectQuerier[C]) First() State { return s }
-func (*SelectQuerier[C]) Err() error     { return nil }
-
-func (s *SelectQuerier[C]) InternalSQL() string {
+func (s *SelectClause[C, CL]) InternalSQL() string {
 	sqlString := "SELECT "
 
 	for i, selection := range s.selections {
@@ -40,7 +38,7 @@ func (s *SelectQuerier[C]) InternalSQL() string {
 
 	return sqlString
 }
-func (s *SelectQuerier[C]) Values() []any {
+func (s *SelectClause[C, CL]) Values() []any {
 	var values []any
 
 	for _, selection := range s.selections {
@@ -50,37 +48,43 @@ func (s *SelectQuerier[C]) Values() []any {
 	return values
 }
 
-type FromClause[C Config] struct {
-	prev *SelectQuerier[C]
+func (s *SelectClause[C, CL]) Select(selections ...Expr) *FromClause[C, CL] {
+	s.selections = append(s.selections, selections...)
+	return &FromClause[C, CL]{prev: s}
+}
+
+func (s *SelectClause[C, CL]) SelectDistinct(selections ...Expr) *FromClause[C, CL] {
+	s.distinct = true
+	return s.Select(selections...)
+}
+
+type FromClause[C Config, CL CloserTypes[C]] struct {
+	prev *SelectClause[C, CL]
 	from DataSource
 }
 
-func (f *FromClause[C]) First() State {
-	return f.prev.First()
-}
-
-func (f *FromClause[C]) Prev() State {
+func (f *FromClause[C, CL]) Prev() State {
 	return f.prev
 }
 
-func (f *FromClause[C]) DB() *sql.DB {
+func (f *FromClause[C, CL]) DB() *sql.DB {
 	return f.prev.DB()
 }
 
-func (f *FromClause[C]) Err() error { return nil }
+func (f *FromClause[C, CL]) Err() error { return nil }
 
-func (f *FromClause[C]) InternalSQL() string {
+func (f *FromClause[C, CL]) InternalSQL() string {
 	return f.prev.InternalSQL() + " FROM " + f.from.InternalSQL()
 }
 
-func (f *FromClause[C]) Values() []any {
+func (f *FromClause[C, CL]) Values() []any {
 	return append(f.from.Values(), f.from.Values()...)
 }
 
-func (f *FromClause[C]) From(source DataSource) *JoinsClause[C] {
+func (f *FromClause[C, CL]) From(source DataSource) *JoinsClause[C, CL] {
 	f.from = source
 
-	return newState[JoinsClause[C]](f)
+	return newState[JoinsClause[C, CL]](f)
 }
 
 type JoinKind string
@@ -93,41 +97,41 @@ const (
 	CROSS JoinKind = "CROSS"
 )
 
-type Join[C Config] struct {
+type Join[C Config, CL CloserTypes[C]] struct {
 	kind   JoinKind
 	source DataSource
 	on     BinOpExpr[BoolBinop] // must be EarlyExpr
 }
 
-func (j Join[C]) InternalSQL() string {
+func (j Join[C, CL]) InternalSQL() string {
 	return fmt.Sprintf(
 		"%s JOIN %s ON %s",
 		j.kind, j.source.InternalSQL(), j.on.InternalSQL(),
 	)
 }
 
-func (j Join[C]) Values() []any {
+func (j Join[C, CL]) Values() []any {
 	return append(j.source.Values(), j.on.Values()...)
 }
 
-type JoinsClause[C Config] struct {
-	WhereClause[C] // JoinsClause are optional, so it can be a WhereClause instead
-	from           State
-	joins          []Join[C]
+type JoinsClause[C Config, CL CloserTypes[C]] struct {
+	WhereClause[C, CL] // JoinsClause are optional, so it can be a WhereClause instead
+	from               State
+	joins              []Join[C, CL]
 }
 
-func (j *JoinsClause[C]) Prev() State {
+func (j *JoinsClause[C, CL]) Prev() State {
 	return j.from
 }
 
-func (j *JoinsClause[C]) SetPrev(prev State) {
+func (j *JoinsClause[C, CL]) SetPrev(prev State) {
 	j.from = prev
 	j.WhereClause.SetPrev(prev)
 }
 
-func (j *JoinsClause[C]) DB() *sql.DB { return j.Prev().DB() }
+func (j *JoinsClause[C, CL]) DB() *sql.DB { return j.Prev().DB() }
 
-func (j *JoinsClause[C]) Err() error {
+func (j *JoinsClause[C, CL]) Err() error {
 	err := j.Prev().Err()
 
 	for i, join := range j.joins {
@@ -145,7 +149,7 @@ func (j *JoinsClause[C]) Err() error {
 	return err
 }
 
-func (j *JoinsClause[C]) InternalSQL() string {
+func (j *JoinsClause[C, CL]) InternalSQL() string {
 	var prevStr string
 
 	if j.from != nil {
@@ -161,7 +165,7 @@ func (j *JoinsClause[C]) InternalSQL() string {
 	return prevStr
 }
 
-func (j *JoinsClause[C]) Values() []any {
+func (j *JoinsClause[C, CL]) Values() []any {
 	values := j.Prev().Values()
 
 	for _, join := range j.joins {
@@ -171,35 +175,35 @@ func (j *JoinsClause[C]) Values() []any {
 	return values
 }
 
-func (j *JoinsClause[C]) Join(joinKind JoinKind, source DataSource, on BinOpExpr[BoolBinop]) *JoinsClause[C] {
-	j.joins = append(j.joins, Join[C]{kind: joinKind, source: source, on: on})
+func (j *JoinsClause[C, CL]) Join(joinKind JoinKind, source DataSource, on BinOpExpr[BoolBinop]) *JoinsClause[C, CL] {
+	j.joins = append(j.joins, Join[C, CL]{kind: joinKind, source: source, on: on})
 
 	j.WhereClause.SetPrev(j)
 
 	return j
 }
-func (j *JoinsClause[C]) DefaultJoin(source DataSource, on BinOpExpr[BoolBinop]) *JoinsClause[C] {
+func (j *JoinsClause[C, CL]) DefaultJoin(source DataSource, on BinOpExpr[BoolBinop]) *JoinsClause[C, CL] {
 	return j.Join(INNER, source, on)
 }
 
-type WhereClause[C Config] struct {
-	GroupByClause[C]
+type WhereClause[C Config, CL CloserTypes[C]] struct {
+	GroupByClause[C, CL]
 	prev      State
 	condition BinOpExpr[BoolBinop] // condition must be EarlyExpr
 }
 
-func (w *WhereClause[C]) Prev() State {
+func (w *WhereClause[C, CL]) Prev() State {
 	return w.prev
 }
 
-func (w *WhereClause[C]) SetPrev(prev State) {
+func (w *WhereClause[C, CL]) SetPrev(prev State) {
 	w.prev = prev
 	w.GroupByClause.SetPrev(prev)
 }
 
-func (w *WhereClause[C]) DB() *sql.DB { return w.Prev().DB() }
+func (w *WhereClause[C, CL]) DB() *sql.DB { return w.Prev().DB() }
 
-func (w *WhereClause[C]) Err() error {
+func (w *WhereClause[C, CL]) Err() error {
 	if !w.condition.IsEarlyExpr() {
 		return errors.Join(
 			w.Prev().Err(),
@@ -210,13 +214,13 @@ func (w *WhereClause[C]) Err() error {
 	return nil
 }
 
-func (w *WhereClause[C]) InternalSQL() string {
+func (w *WhereClause[C, CL]) InternalSQL() string {
 	prevStr := w.prev.InternalSQL()
 
 	return fmt.Sprintf("%s WHERE %s", prevStr, w.condition.InternalSQL())
 }
 
-func (w *WhereClause[C]) Where(condition BinOpExpr[BoolBinop], and ...BinOpExpr[BoolBinop]) *WhereClause2[C] {
+func (w *WhereClause[C, CL]) Where(condition BinOpExpr[BoolBinop], and ...BinOpExpr[BoolBinop]) *WhereClause2[C, CL] {
 	w.GroupByClause.SetPrev(w)
 	w.condition = condition
 
@@ -224,31 +228,31 @@ func (w *WhereClause[C]) Where(condition BinOpExpr[BoolBinop], and ...BinOpExpr[
 		w.condition = And(w.condition, cond)
 	}
 
-	return (*WhereClause2[C])(w)
+	return (*WhereClause2[C, CL])(w)
 }
 
-func (w *WhereClause[C]) Values() []any {
+func (w *WhereClause[C, CL]) Values() []any {
 	return append(w.Prev().Values(), w.condition.Values()...)
 }
 
-type WhereClause2[C Config] WhereClause[C]
+type WhereClause2[C Config, CL CloserTypes[C]] WhereClause[C, CL]
 
-func (w *WhereClause2[C]) Prev() State {
+func (w *WhereClause2[C, CL]) Prev() State {
 	return w.prev
 }
 
-func (w *WhereClause2[C]) Err() error {
-	return (*WhereClause[C])(w).Err()
+func (w *WhereClause2[C, CL]) Err() error {
+	return (*WhereClause[C, CL])(w).Err()
 }
 
-func (w *WhereClause2[C]) InternalSQL() string {
-	return (*WhereClause[C])(w).InternalSQL()
+func (w *WhereClause2[C, CL]) InternalSQL() string {
+	return (*WhereClause[C, CL])(w).InternalSQL()
 }
-func (w *WhereClause2[C]) Values() []any {
-	return (*WhereClause[C])(w).Values()
+func (w *WhereClause2[C, CL]) Values() []any {
+	return (*WhereClause[C, CL])(w).Values()
 }
 
-func (w *WhereClause2[C]) Or(condition BinOpExpr[BoolBinop], and ...BinOpExpr[BoolBinop]) *WhereClause2[C] {
+func (w *WhereClause2[C, CL]) Or(condition BinOpExpr[BoolBinop], and ...BinOpExpr[BoolBinop]) *WhereClause2[C, CL] {
 	w.condition = Or(w.condition, condition)
 
 	for _, cond := range and {
@@ -258,12 +262,12 @@ func (w *WhereClause2[C]) Or(condition BinOpExpr[BoolBinop], and ...BinOpExpr[Bo
 	return w
 }
 
-type GroupByClause[C Config] struct {
-	HavingClause[C]
+type GroupByClause[C Config, CL CloserTypes[C]] struct {
+	HavingClause[C, CL]
 	exprs []Expr // all expr must me EarlyExpr
 }
 
-func (g *GroupByClause[C]) Err() error {
+func (g *GroupByClause[C, CL]) Err() error {
 	err := g.Prev().Err()
 
 	for i, expr := range g.exprs {
@@ -281,7 +285,7 @@ func (g *GroupByClause[C]) Err() error {
 	return err
 }
 
-func (g *GroupByClause[C]) InternalSQL() string {
+func (g *GroupByClause[C, CL]) InternalSQL() string {
 	code := g.prev.InternalSQL() + " GROUP BY "
 
 	for i, field := range g.exprs {
@@ -295,7 +299,7 @@ func (g *GroupByClause[C]) InternalSQL() string {
 	return code
 }
 
-func (g *GroupByClause[C]) Values() []any {
+func (g *GroupByClause[C, CL]) Values() []any {
 	values := g.prev.Values()
 
 	for _, expr := range g.exprs {
@@ -305,29 +309,29 @@ func (g *GroupByClause[C]) Values() []any {
 	return values
 }
 
-func (g *GroupByClause[C]) GroupBy(exprs ...Expr) *HavingClause[C] {
+func (g *GroupByClause[C, CL]) GroupBy(exprs ...Expr) *HavingClause[C, CL] {
 	g.exprs = exprs
-	return newState[HavingClause[C]](g)
+	return newState[HavingClause[C, CL]](g)
 }
 
-type HavingClause[C Config] struct {
-	OrderByClause[C]
+type HavingClause[C Config, CL CloserTypes[C]] struct {
+	OrderByClause[C, CL]
 	condition BinOpExpr[BoolBinop]
 }
 
-func (h *HavingClause[C]) InternalSQL() string {
+func (h *HavingClause[C, CL]) InternalSQL() string {
 	prevStr := h.prev.InternalSQL()
 
 	return fmt.Sprintf("%s HAVING %v", prevStr, h.condition.InternalSQL())
 }
 
-func (h *HavingClause[C]) Values() []any {
+func (h *HavingClause[C, CL]) Values() []any {
 	return append(h.prev.Values(), h.condition.Values()...)
 }
 
-func (h *HavingClause[C]) Having(condition BinOpExpr[BoolBinop]) *OrderByClause[C] {
+func (h *HavingClause[C, CL]) Having(condition BinOpExpr[BoolBinop]) *OrderByClause[C, CL] {
 	h.condition = condition
-	return newState[OrderByClause[C]](h)
+	return newState[OrderByClause[C, CL]](h)
 }
 
 type orderExpr struct {
@@ -335,12 +339,12 @@ type orderExpr struct {
 	dir  string
 }
 
-type OrderByClause[C Config] struct {
-	Pager[C]
+type OrderByClause[C Config, CL CloserTypes[C]] struct {
+	Pager[C, CL]
 	orders []orderExpr
 }
 
-func (o *OrderByClause[C]) InternalSQL() string {
+func (o *OrderByClause[C, CL]) InternalSQL() string {
 	prevStr := o.prev.InternalSQL()
 
 	sqlString := prevStr + " ORDER BY "
@@ -355,7 +359,7 @@ func (o *OrderByClause[C]) InternalSQL() string {
 	return sqlString
 }
 
-func (o *OrderByClause[C]) Values() []any {
+func (o *OrderByClause[C, CL]) Values() []any {
 	values := o.prev.Values()
 
 	for _, order := range o.orders {
@@ -365,53 +369,52 @@ func (o *OrderByClause[C]) Values() []any {
 	return values
 }
 
-func (o *OrderByClause[C]) OrderBy(order ...orderExpr) *Pager[C] {
+func (o *OrderByClause[C, CL]) OrderBy(order ...orderExpr) *Pager[C, CL] {
 	o.orders = order
-	return newState[Pager[C]](o)
+	return newState[Pager[C, CL]](o)
 }
 
-type Pager[C Config] struct {
-	ClosingQuery[C]
-	limit  *int
-	offset *int
+type Pager[C Config, CL CloserTypes[C]] struct {
+	closingSQL[C, CL]
+	pagination Pagination
 }
 
-func (p *Pager[C]) InternalSQL() string {
-	sqlString := p.prev.InternalSQL()
-	if p.limit != nil {
-		sqlString += " LIMIT " + Placeholder
+func (p *Pager[C, CL]) SelfInit() {
+	var config C
+	p.pagination = config.Pagination()
+}
+
+func (p *Pager[C, CL]) InternalSQL() string { return p.prev.InternalSQL() + p.pagination.InternalSQL() }
+
+func (p *Pager[C, CL]) Values() []any {
+	return append(p.prev.Values(), p.pagination.Values()...)
+}
+
+func (p *Pager[C, CL]) Limit(limit int) Closer[C, CL] {
+	p.pagination.SetLimit(limit)
+
+	return &closingSQL[C, CL]{
+		prev: p,
 	}
+}
 
-	if p.offset != nil {
-		sqlString += " OFFSET " + Placeholder
+func (p *Pager[C, CL]) Offset(offset int) Closer[C, CL] {
+	p.pagination.SetOffset(offset)
+	return &closingSQL[C, CL]{
+		prev: p,
 	}
-
-	return sqlString
 }
 
-func (p *Pager[C]) Values() []any {
-	values := p.prev.Values()
+func (p *Pager[C, CL]) Page(offset int, limit int) Closer[C, CL] {
+	p.pagination.SetOffset(offset)
+	p.pagination.SetLimit(limit)
 
-	if p.limit != nil {
-		values = append(values, *p.limit)
+	return &closingSQL[C, CL]{
+		prev: p,
 	}
-
-	if p.offset != nil {
-		values = append(values, *p.offset)
-	}
-
-	return values
 }
 
-func (p *Pager[C]) Limit(limit int) *Pager[C] {
-	p.limit = &limit
-	return p
-}
-
-func (p *Pager[C]) Offset(offset int) *Pager[C] {
-	p.offset = &offset
-	return p
-}
+type ClosingQuery[C Config] = closingSQL[C, *RawQuery[C]]
 
 func newState[
 	S any,
@@ -422,6 +425,11 @@ func newState[
 	},
 ](prev State) PtrS {
 	var state PtrS = new(S)
+
+	if init, ok := State(state).(interface{ SelfInit() }); ok {
+		init.SelfInit()
+	}
+
 	state.SetPrev(prev)
 	return state
 }
