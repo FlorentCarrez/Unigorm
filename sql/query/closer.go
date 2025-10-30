@@ -21,19 +21,19 @@ type GenericBasicClause[P, N Clause] struct {
 
 type BasicClause = GenericBasicClause[Clause, Clause]
 
-type closingSQL[C Config, Closing CloserTypes[C]] struct {
+type ClosingSQL[C Config, Closing CloserTypes[C]] struct {
 	BasicClause
 }
 
-func newClosingSQL[C Config, Closing CloserTypes[C]](p Clause) *closingSQL[C, Closing] {
-	return &closingSQL[C, Closing]{
+func NewClosingSQL[C Config, Closing CloserTypes[C]](p Clause) *ClosingSQL[C, Closing] {
+	return &ClosingSQL[C, Closing]{
 		BasicClause: BasicClause{
 			prev: p,
 		},
 	}
 }
 
-func (c *closingSQL[C, Closing]) End() Closing {
+func (c *ClosingSQL[C, Closing]) End() Closing {
 	var (
 		closing Closing
 		a       any = &closing

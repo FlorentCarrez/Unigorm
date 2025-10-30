@@ -56,7 +56,7 @@ func (s *SelectClause[C, CL]) Values() []any {
 
 func (s *SelectClause[C, CL]) Select(selections ...Expr) *FromClause[C, CL] {
 	s.selections = append(s.selections, selections...)
-	return newState[FromClause[C, CL]](s)
+	return newClause[FromClause[C, CL]](s)
 }
 
 func (s *SelectClause[C, CL]) SelectDistinct(selections ...Expr) *FromClause[C, CL] {
@@ -80,7 +80,7 @@ func (f *FromClause[C, CL]) Values() []any {
 
 func (f *FromClause[C, CL]) From(source DataSource) *JoinsClause[C, CL] {
 	f.from = source
-	return newState[JoinsClause[C, CL]](f)
+	return newClause[JoinsClause[C, CL]](f)
 }
 
 type JoinKind string
@@ -307,7 +307,7 @@ func (g *GroupByClause[C, CL]) Values() []any {
 
 func (g *GroupByClause[C, CL]) GroupBy(exprs ...Expr) *HavingClause[C, CL] {
 	g.exprs = exprs
-	return newState[HavingClause[C, CL]](g)
+	return newClause[HavingClause[C, CL]](g)
 }
 
 type HavingClause[C Config, CL CloserTypes[C]] struct {
@@ -327,7 +327,7 @@ func (h *HavingClause[C, CL]) Values() []any {
 
 func (h *HavingClause[C, CL]) Having(condition BinOpExpr[BoolBinop]) *OrderByClause[C, CL] {
 	h.condition = condition
-	return newState[OrderByClause[C, CL]](h)
+	return newClause[OrderByClause[C, CL]](h)
 }
 
 type orderExpr struct {
@@ -367,11 +367,11 @@ func (o *OrderByClause[C, CL]) Values() []any {
 
 func (o *OrderByClause[C, CL]) OrderBy(order ...orderExpr) *Pager[C, CL] {
 	o.orders = order
-	return newState[Pager[C, CL]](o)
+	return newClause[Pager[C, CL]](o)
 }
 
 type Pager[C Config, CL CloserTypes[C]] struct {
-	closingSQL[C, CL]
+	ClosingSQL[C, CL]
 	pagination Pagination
 }
 
@@ -389,35 +389,27 @@ func (p *Pager[C, CL]) Values() []any {
 func (p *Pager[C, CL]) Limit(limit int) Closer[C, CL] {
 	p.pagination.SetLimit(limit)
 
-	return newClosingSQL[C, CL](p)
+	return NewClosingSQL[C, CL](p)
 }
 
 func (p *Pager[C, CL]) Offset(offset int) Closer[C, CL] {
 	p.pagination.SetOffset(offset)
-	return newClosingSQL[C, CL](p)
+	return NewClosingSQL[C, CL](p)
 }
 
 func (p *Pager[C, CL]) Page(offset int, limit int) Closer[C, CL] {
 	p.pagination.SetOffset(offset)
 	p.pagination.SetLimit(limit)
 
-	return newClosingSQL[C, CL](p)
+	return NewClosingSQL[C, CL](p)
 }
 
-type ClosingQuery[C Config] = closingSQL[C, *RawQuery[C]]
+type ClosingQuery[C Config] = ClosingSQL[C, *RawQuery[C]]
 
-func newState[
-	C any,
-	PtrC interface {
-		*C
-		Clause
-		SetPrev(Clause)
-	},
-	P interface {
-		Clause
-		SetNext(Clause)
-	},
-](prev P) PtrC {
+func newClause[C any, P Clause, PtrC interface {
+	*C
+	Clause
+}](prev P) PtrC {
 	var clause PtrC = new(C)
 
 	if init, ok := Clause(clause).(interface{ SelfInit() }); ok {

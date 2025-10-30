@@ -11,7 +11,7 @@ type OnConflict[C Config] struct {
 
 type GenericInsert interface {
 	Clause
-	getConflictHandler() Clause
+	GetConflictHandler() Clause
 	insertClause()
 }
 
@@ -26,7 +26,8 @@ type InsertClause[C Config] struct {
 }
 
 func (i *InsertClause[C]) insertClause()              {}
-func (i *InsertClause[C]) getConflictHandler() Clause { return i.conflictHandler }
+func (i *InsertClause[C]) GetConflictHandler() Clause { return i.conflictHandler }
+func (i *InsertClause[C]) GetTable() TableSource      { return i.table }
 
 func (i *InsertClause[C]) InternalSQL() string {
 	var code string
@@ -57,7 +58,7 @@ func (i *InsertClause[C]) InsertInto(table TableSource, cols []Field) *ConflictC
 	i.table = table
 	i.cols = cols
 
-	return newState[ConflictClause[C]](i)
+	return newClause[ConflictClause[C]](i)
 }
 
 type ConflictClause[C Config] struct {
@@ -178,7 +179,7 @@ func (i *InsertValues[C]) Err() error {
 func (i *InsertValues[C]) With(values ...[]Expr) Closer[C, *ReturningRawStmt[C]] {
 	i.values = values
 
-	return newClosingSQL[C, *ReturningRawStmt[C]](i)
+	return NewClosingSQL[C, *ReturningRawStmt[C]](i)
 }
 
 func (i *InsertValues[C]) selectClause() *SelectClause[C, *RawStmt[C]] {
@@ -200,45 +201,6 @@ func (i *InsertValues[C]) Select(field ...Expr) *FromClause[C, *RawStmt[C]] {
 
 func (i *InsertValues[C]) SelectDistinct(field ...Expr) *FromClause[C, *RawStmt[C]] {
 	return i.selectClause().SelectDistinct(field...)
-}
-
-type DefaultConflictHandler struct {
-	*InsertClause[DefaultConfig]
-	action string
-}
-
-func (d DefaultConflictHandler) InternalSQL() string {
-	return "INSERT OR " + d.action + " INTO " + d.table.InternalSQL()
-}
-
-func (d DefaultConflictHandler) Abort() (DefaultConflictHandler, error) {
-	d.action = "ABORT"
-	return d, nil
-}
-
-func (d DefaultConflictHandler) Rollback() (DefaultConflictHandler, error) {
-	d.action = "ROLLBACK"
-	return d, nil
-}
-
-func (d DefaultConflictHandler) Fail() (DefaultConflictHandler, error) {
-	d.action = "FAIL"
-	return d, nil
-}
-
-func (d DefaultConflictHandler) Ignore() (DefaultConflictHandler, error) {
-	d.action = "IGNORE"
-	return d, nil
-}
-
-func (d DefaultConflictHandler) Replace() (DefaultConflictHandler, error) {
-	d.action = "REPLACE"
-	return d, nil
-}
-
-func (d *DefaultConflictHandler) handle(inserter *InsertClause[DefaultConfig]) {
-	d.InsertClause = inserter
-	inserter.Next().SetPrev(d)
 }
 
 type ConflictHandlerSetup func(Clause) (Clause, error)

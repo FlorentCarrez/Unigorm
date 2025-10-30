@@ -6,7 +6,8 @@ import (
 
 	_ "github.com/mattn/go-sqlite3"
 
-	"github.com/FreeUnicornWare/Unigorm/sql/query"
+	"github.com/DarkMiMolle/Unigorm/sql/query"
+	"github.com/DarkMiMolle/Unigorm/sql/sqlite"
 )
 
 func main() {
@@ -16,7 +17,7 @@ func main() {
 		panic(err)
 	}
 
-	rawBuilder := query.NewRawBuilder[query.DefaultConfig](db)
+	rawBuilder := query.NewRawBuilder[sqlite.Config](db)
 
 	sqlQuery := rawBuilder.
 		Select(query.Field("relation.name"), query.Field("role.name"), query.Field("relation_type")).
@@ -42,14 +43,18 @@ func main() {
 	fmt.Println(result, err)
 
 	insertStmt := rawBuilder.
-		InsertInto(query.Table("toto"), []query.Field{"f1", "f2"}).
-		Select(query.Field("f1"), query.Field("f2")).
-		From(query.Table("toto2")).
-		Where(
-			query.Eq(query.Field("f1"), query.Literal(1)),
-		).Or(query.Eq(query.Field("f2"), query.Literal(2))).
+		InsertInto(query.Table("users"), []query.Field{"name", "email", "role_id"}).
+		With([]query.Expr{query.Literal("Camille2"), query.Literal("camille@example.com"), query.Literal(1)}).
 		End()
 
 	fmt.Println(insertStmt)
 	fmt.Println(insertStmt.SQLCode())
+
+	sqlQuery = insertStmt.Returning(query.Field("name"), query.Field("email"))
+
+	fmt.Println(sqlQuery.SQLCode())
+
+	result, err = sqlQuery.Run()
+
+	fmt.Println(result, err)
 }

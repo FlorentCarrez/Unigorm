@@ -1,4 +1,4 @@
-module github.com/FreeUnicornWare/Unigorm
+module github.com/DarkMiMolle/Unigorm
 
 go 1.24
 
