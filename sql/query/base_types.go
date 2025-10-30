@@ -72,6 +72,7 @@ type ConfigMethods interface {
 	Placeholder(query string, args []any) (string, []any)
 	Pagination() Pagination
 	HandleConflict(inserter GenericInsert) error
+	NewConflictHandler() Clause
 	Returning() Returning
 }
 
@@ -95,23 +96,27 @@ func (DefaultConfig) HandleConflict(i GenericInsert) error {
 		return errors.New("inserter is nil")
 	}
 
-	conflict := i.getConflictHandler()
-
-	if conflict == nil {
-		return nil // we do nothing
-	}
-
 	inserter, ok := i.(*InsertClause[DefaultConfig])
 
 	if !ok {
 		return errors.New("inserter is not an InsertClause compatible with that config")
 	}
 
-	conflict.SetPrev(inserter)
-	conflict.SetNext(inserter.Next())
-	inserter.SetNext(conflict)
+	if inserter.Prev() != nil {
+		return errors.New("conflict can only appear on INSERT clause (so it can't have a previous clause)")
+	}
+
+	if inserter.conflictHandler == nil {
+		return nil // we do nothing
+	}
+
+	inserter.conflictHandler.(*DefaultConflictHandler).handle(inserter)
 
 	return nil
+}
+
+func (DefaultConfig) NewConflictHandler() Clause {
+	return &DefaultConflictHandler{}
 }
 
 func (DefaultConfig) Returning() Returning {
@@ -151,20 +156,16 @@ type Clause interface {
 	DB() *sql.DB
 	Prev() Clause
 	Next() Clause
+	SetPrev(prev Clause)
+	SetNext(next Clause)
 	Err() error
 }
 
-type EditableClause interface {
-	Clause
-	SetPrev(prev Clause)
-	SetNext(next Clause)
-}
-
-type errorState struct {
+type errorClause[C Clause] struct {
 	Clause
 	msg string
 }
 
-func (e errorState) Err() error {
+func (e errorClause[C]) Err() error {
 	return errors.New(e.msg)
 }

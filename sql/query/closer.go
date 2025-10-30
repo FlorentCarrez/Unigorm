@@ -42,21 +42,21 @@ func (c *closingSQL[C, Closing]) End() Closing {
 	switch closing := a.(type) {
 	case **RawQuery[C]:
 		prev := c.prev
-		var selectClause *Selecter[C]
+		var returned returnedValue
 
-		for prev != nil && selectClause == nil {
-			selectClause, _ = prev.(*Selecter[C])
+		for prev != nil && returned == nil {
+			returned, _ = prev.(returnedValue)
 
 			prev = prev.Prev()
 		}
 
-		if selectClause == nil {
-			panic("no select clause found")
+		if returned == nil {
+			panic("no value to be returned")
 		}
 
 		*closing = &RawQuery[C]{
 			last:      c.prev,
-			returning: selectClause.selections,
+			returning: returned.GetReturnedValues(),
 		}
 	case **RawStmt[C]:
 		*closing = &RawStmt[C]{

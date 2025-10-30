@@ -15,6 +15,10 @@ type SelectClause[C Config, CL CloserTypes[C]] struct {
 	selections []Expr
 }
 
+func (s *SelectClause[C, CL]) GetReturnedValues() []Expr {
+	return s.selections
+}
+
 func (s *SelectClause[C, CL]) DB() *sql.DB {
 	if s.db != nil {
 		return s.db
@@ -403,28 +407,34 @@ func (p *Pager[C, CL]) Page(offset int, limit int) Closer[C, CL] {
 type ClosingQuery[C Config] = closingSQL[C, *RawQuery[C]]
 
 func newState[
-	S any,
-	PtrS interface {
-		*S
+	C any,
+	PtrC interface {
+		*C
 		Clause
 		SetPrev(Clause)
 	},
-](prev interface {
-	Clause
-	SetNext(Clause)
-}) PtrS {
-	var state PtrS = new(S)
+	P interface {
+		Clause
+		SetNext(Clause)
+	},
+](prev P) PtrC {
+	var clause PtrC = new(C)
 
-	if init, ok := Clause(state).(interface{ SelfInit() }); ok {
+	if init, ok := Clause(clause).(interface{ SelfInit() }); ok {
 		init.SelfInit()
 	}
 
-	if p, ok := prev.(interface{ setNext(PtrS) }); ok {
-		p.setNext(state)
+	if p, ok := Clause(prev).(interface{ setNext(PtrC) }); ok {
+		p.setNext(clause)
 	} else {
-		prev.SetNext(state)
+		prev.SetNext(clause)
 	}
 
-	state.SetPrev(prev)
-	return state
+	if c, ok := Clause(clause).(interface{ setPrev(P) }); ok {
+		c.setPrev(prev)
+	} else {
+		clause.SetPrev(prev)
+	}
+
+	return clause
 }

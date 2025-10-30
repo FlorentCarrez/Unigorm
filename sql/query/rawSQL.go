@@ -120,8 +120,9 @@ func (r RawStmt[C]) prepare() {
 	}
 
 	if inserter, ok := first.(*Inserter[C]); ok {
+
 		if err := r.config.HandleConflict(inserter); err != nil {
-			r.last = errorState{
+			r.last = errorClause[Clause]{
 				Clause: r.last,
 				msg:    err.Error(),
 			}
@@ -145,20 +146,22 @@ type ReturningRawStmt[C Config] struct {
 	RawStmt[C]
 }
 
-func (r ReturningRawStmt[C]) Returning(expr ...Expr) Closer[C, *RawQuery[C]] {
+func (r ReturningRawStmt[C]) Returning(expr ...Expr) *RawQuery[C] {
 	returning := r.config.Returning()
 
+	r.prepare()
+
 	if returning == nil {
-		return newClosingSQL[C, *RawQuery[C]](errorState{
+		return newClosingSQL[C, *RawQuery[C]](errorClause[Clause]{
 			Clause: r.last,
 			msg:    "No Returning clause - impossible to use a returning clause with that SQL configuration",
-		})
+		}).End()
 	}
 
 	returning.SetPrev(r.last)
 	returning.SetReturning(expr...)
 
-	return newClosingSQL[C, *RawQuery[C]](returning)
+	return newClosingSQL[C, *RawQuery[C]](returning).End()
 }
 
 type returningClause[C Config] struct {
@@ -173,7 +176,7 @@ func (r *returningClause[C]) InternalSQL() string {
 		return code
 	}
 
-	code += " RETURNING ("
+	code += " RETURNING "
 
 	for idx, val := range r.returning {
 		code += val.InternalSQL()
@@ -183,7 +186,7 @@ func (r *returningClause[C]) InternalSQL() string {
 		}
 	}
 
-	return code + ")"
+	return code
 }
 
 func (r *returningClause[C]) Values() []any {
@@ -198,4 +201,12 @@ func (r *returningClause[C]) Values() []any {
 
 func (r *returningClause[C]) SetReturning(expr ...Expr) {
 	r.returning = expr
+}
+
+func (r *returningClause[C]) GetReturnedValues() []Expr {
+	return r.returning
+}
+
+type returnedValue interface {
+	GetReturnedValues() []Expr
 }
