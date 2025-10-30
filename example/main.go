@@ -44,6 +44,7 @@ func main() {
 
 	insertStmt := rawBuilder.
 		InsertInto(query.Table("users"), []query.Field{"name", "email", "role_id"}).
+		OnConflict(sqlite.ResolveByRollback).
 		With([]query.Expr{query.Literal("Camille2"), query.Literal("camille@example.com"), query.Literal(1)}).
 		End()
 

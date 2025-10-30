@@ -19,10 +19,11 @@ type Inserter[C Config] = InsertClause[C]
 
 type InsertClause[C Config] struct {
 	BasicClause
-	db              *sql.DB
-	table           TableSource
-	cols            []Field
-	conflictHandler Clause // TODO: just need SQLElement
+	db               *sql.DB
+	table            TableSource
+	cols             []Field
+	conflictHandler  Clause
+	conflictHandler2 ConflictHandler
 }
 
 func (i *InsertClause[C]) insertClause()              {}
@@ -71,13 +72,13 @@ func (c *ConflictClause[C]) setPrev(prev *InsertClause[C]) {
 	c.inserter = prev
 }
 
-func (c *ConflictClause[C]) OnConflict(conflictSetup ConflictHandlerSetup) *InsertValues[C] {
+func (c *ConflictClause[C]) OnConflict(setup2 ConflictHandlerSetup2) *InsertValues[C] {
 	var (
-		conf          C
-		conflict, err = conflictSetup(conf.NewConflictHandler())
+		conf            C
+		conflictHandler = conf.NewConflictHandler()
 	)
 
-	if err != nil {
+	if err := setup2(conflictHandler); err != nil {
 		errorClause := &errorClause[Clause]{
 			Clause: c,
 			msg:    err.Error(),
@@ -97,7 +98,7 @@ func (c *ConflictClause[C]) OnConflict(conflictSetup ConflictHandlerSetup) *Inse
 		return next
 	}
 
-	c.inserter.conflictHandler = conflict
+	c.inserter.conflictHandler2 = conflictHandler
 
 	return &c.InsertValues
 }
@@ -203,46 +204,4 @@ func (i *InsertValues[C]) SelectDistinct(field ...Expr) *FromClause[C, *RawStmt[
 	return i.selectClause().SelectDistinct(field...)
 }
 
-type ConflictHandlerSetup func(Clause) (Clause, error)
-
-func Do[C any, PtrC interface {
-	*C
-	Clause
-}](fs ...func(C) (C, error)) ConflictHandlerSetup {
-	return do[PtrC](func(c PtrC) (PtrC, error) {
-		if c == nil {
-			return nil, errors.New("conflict handler is nil")
-		}
-
-		if len(fs) == 0 {
-			return c, nil
-		}
-
-		var (
-			res = *c
-			err error
-		)
-
-		for idx, f := range fs {
-			res, err = f(res)
-
-			if err != nil {
-				return c, fmt.Errorf("conflict handler error on %vth setup function: %w", idx, err)
-			}
-		}
-
-		*c = res
-		return c, nil
-	}).ToResolveIt
-}
-
-type do[C Clause] func(C) (C, error)
-
-func (c do[C]) ToResolveIt(e Clause) (Clause, error) {
-	clause, ok := e.(C)
-	if !ok {
-		return nil, errors.New("conflict handler is not of the right type")
-	}
-
-	return c(clause)
-}
+type ConflictHandlerSetup2 func(impl ConflictHandler) error

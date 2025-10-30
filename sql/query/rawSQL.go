@@ -103,14 +103,19 @@ func (r RawStmt[C]) Values() []any {
 
 func (r RawStmt[C]) String() string { return Stringify(r) }
 
-func (r RawStmt[C]) SQLCode() (string, []any) {
-	r.prepare()
-	return r.config.Placeholder(r.InternalSQL(), r.Values())
+func (r *RawStmt[C]) SQLCode() (string, []any, error) {
+	if err := r.prepare(); err != nil {
+		return "", nil, err
+	}
+
+	code, vals := r.config.Placeholder(r.InternalSQL(), r.Values())
+
+	return code, vals, nil
 }
 
-func (r RawStmt[C]) prepare() {
+func (r *RawStmt[C]) prepare() error {
 	if r.prepared {
-		return
+		return nil
 	}
 
 	first := r.last
@@ -120,24 +125,30 @@ func (r RawStmt[C]) prepare() {
 	}
 
 	if inserter, ok := first.(*Inserter[C]); ok {
-
-		if err := r.config.HandleConflict(inserter); err != nil {
-			r.last = errorClause[Clause]{
-				Clause: r.last,
-				msg:    err.Error(),
-			}
+		if inserter.conflictHandler2 != nil {
+			return inserter.conflictHandler2.HandleConflict(inserter)
 		}
 	}
+
+	r.prepared = true
+
+	return nil
 }
 
-func (r RawStmt[C]) Run() (sql.Result, error) {
-	r.prepare()
+func (r *RawStmt[C]) Run() (sql.Result, error) {
+	if err := r.prepare(); err != nil {
+		return nil, err
+	}
 
 	if err := r.last.Err(); err != nil {
 		return nil, err
 	}
 
-	code, values := r.SQLCode()
+	code, values, err := r.SQLCode()
+
+	if err != nil {
+		return nil, err
+	}
 
 	return r.DB().Exec(code, values...)
 }
@@ -149,12 +160,20 @@ type ReturningRawStmt[C Config] struct {
 func (r ReturningRawStmt[C]) Returning(expr ...Expr) *RawQuery[C] {
 	returning := r.config.Returning()
 
-	r.prepare()
+	var errMsg string
+
+	if err := r.prepare(); err != nil {
+		errMsg = err.Error()
+	}
 
 	if returning == nil {
+		errMsg = "No Returning clause - impossible to use a returning clause with that SQL configuration"
+	}
+
+	if errMsg != "" {
 		return NewClosingSQL[C, *RawQuery[C]](errorClause[Clause]{
 			Clause: r.last,
-			msg:    "No Returning clause - impossible to use a returning clause with that SQL configuration",
+			msg:    errMsg,
 		}).End()
 	}
 

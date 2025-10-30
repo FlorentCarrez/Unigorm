@@ -1,9 +1,9 @@
 package sqlite
 
 import (
-	"errors"
-	"github.com/DarkMiMolle/Unigorm/sql/query"
 	"strings"
+
+	"github.com/DarkMiMolle/Unigorm/sql/query"
 )
 
 type Config struct{}
@@ -61,67 +61,65 @@ func (Config) Pagination() query.Pagination {
 	return &pagination{}
 }
 
-func (Config) HandleConflict(i query.GenericInsert) error {
-	if i == nil {
-		return errors.New("inserter is nil")
-	}
-
-	inserter, ok := i.(*query.InsertClause[Config])
-
-	if !ok {
-		return errors.New("inserter is not an InsertClause compatible with that config")
-	}
-
-	if inserter.Prev() != nil {
-		return errors.New("conflict can only appear on INSERT clause (so it can't have a previous clause)")
-	}
-
-	if inserter.GetConflictHandler() == nil {
-		return nil // we do nothing
-	}
-
-	inserter.GetConflictHandler().(*DefaultConflictHandler).handle(inserter)
-
-	return nil
-}
-
-type DefaultConflictHandler struct {
+type ConflictHandler struct {
 	*query.InsertClause[Config]
 	action string
 }
 
-func (d DefaultConflictHandler) InternalSQL() string {
-	return "INSERT OR " + d.action + " INTO " + d.GetTable().InternalSQL()
+func (h *ConflictHandler) InternalSQL() string {
+	return "INSERT OR " + h.action + " INTO " + h.GetTable().InternalSQL()
 }
 
-func (d DefaultConflictHandler) Abort() (DefaultConflictHandler, error) {
-	d.action = "ABORT"
-	return d, nil
-}
-func (d DefaultConflictHandler) Rollback() (DefaultConflictHandler, error) {
-	d.action = "ROLLBACK"
-	return d, nil
-}
-func (d DefaultConflictHandler) Fail() (DefaultConflictHandler, error) {
-	d.action = "FAIL"
-	return d, nil
-}
-func (d DefaultConflictHandler) Ignore() (DefaultConflictHandler, error) {
-	d.action = "IGNORE"
-	return d, nil
-}
-func (d DefaultConflictHandler) Replace() (DefaultConflictHandler, error) {
-	d.action = "REPLACE"
-	return d, nil
+func (h *ConflictHandler) HandleConflict(i query.GenericInsert) error {
+	inserter := i.(*query.InsertClause[Config])
+
+	h.InsertClause = inserter
+	inserter.Next().SetPrev(h)
+
+	return nil
 }
 
-func (d *DefaultConflictHandler) handle(inserter *query.InsertClause[Config]) {
-	d.InsertClause = inserter
-	inserter.Next().SetPrev(d)
+func ResolveByAborting(c query.ConflictHandler) error {
+	conflictHandler := c.(*ConflictHandler)
+
+	conflictHandler.action = "ABORT"
+
+	return nil
+}
+func ResolveByRollback(c query.ConflictHandler) error {
+	conflictHandler := c.(*ConflictHandler)
+
+	conflictHandler.action = "ROLLBACK"
+
+	return nil
+}
+func ResolveByFailing(c query.ConflictHandler) error {
+	conflictHandler := c.(*ConflictHandler)
+
+	conflictHandler.action = "FAIL"
+
+	return nil
+}
+func ResolveByIgnoring(c query.ConflictHandler) error {
+	conflictHandler := c.(*ConflictHandler)
+
+	conflictHandler.action = "IGNORE"
+
+	return nil
+}
+func ResolveByReplacing(c query.ConflictHandler) error {
+	conflictHandler := c.(*ConflictHandler)
+
+	conflictHandler.action = "REPLACE"
+
+	return nil
 }
 
-func (Config) NewConflictHandler() query.Clause {
-	return &DefaultConflictHandler{}
+func (Config) NewConflictHandlerOld() query.Clause {
+	return &ConflictHandler{}
+}
+func (Config) NewConflictHandler() query.ConflictHandler {
+	return &ConflictHandler{}
 }
 
 type returningClause[C query.Config] struct {

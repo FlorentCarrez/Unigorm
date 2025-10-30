@@ -24,7 +24,7 @@ func Stringify(elem SQLElement) string {
 
 type SQLCode interface {
 	SQLElement
-	SQLCode() (string, []any)
+	SQLCode() (string, []any, error)
 	DB() *sql.DB
 }
 
