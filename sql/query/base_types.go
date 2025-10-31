@@ -53,3 +53,18 @@ type errorClause[C Clause] struct {
 func (e errorClause[C]) Err() error {
 	return errors.New(e.msg)
 }
+
+func Values(exprs ...any) []Expr {
+	values := make([]Expr, len(exprs))
+
+	for i, expr := range exprs {
+		switch v := expr.(type) {
+		case Expr:
+			values[i] = v
+		default:
+			values[i] = Literal(v)
+		}
+	}
+
+	return values
+}

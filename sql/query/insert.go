@@ -72,13 +72,13 @@ func (c *ConflictClause[C]) setPrev(prev *InsertClause[C]) {
 	c.inserter = prev
 }
 
-func (c *ConflictClause[C]) OnConflict(setup2 ConflictHandlerSetup2) *InsertValues[C] {
+func (c *ConflictClause[C]) OnConflict(setup ConflictHandlerSetup) *InsertValues[C] {
 	var (
 		conf            C
 		conflictHandler = conf.NewConflictHandler()
 	)
 
-	if err := setup2(conflictHandler); err != nil {
+	if err := setup(conflictHandler); err != nil {
 		errorClause := &errorClause[Clause]{
 			Clause: c,
 			msg:    err.Error(),
@@ -204,4 +204,4 @@ func (i *InsertValues[C]) SelectDistinct(field ...Expr) *FromClause[C, *RawStmt[
 	return i.selectClause().SelectDistinct(field...)
 }
 
-type ConflictHandlerSetup2 func(impl ConflictHandler) error
+type ConflictHandlerSetup func(impl ConflictHandler) error

@@ -19,7 +19,7 @@ func main() {
 
 	rawBuilder := query.NewRawBuilder[sqlite.Config](db)
 
-	sqlQuery := rawBuilder.
+	sqlQuery := rawBuilder.Selecter.
 		Select(query.Field("relation.name"), query.Field("role.name"), query.Field("relation_type")).
 		From(query.Table("user_relations")).
 		Join(
@@ -42,10 +42,12 @@ func main() {
 
 	fmt.Println(result, err)
 
-	insertStmt := rawBuilder.
+	insertStmt := rawBuilder.Inserter.
 		InsertInto(query.Table("users"), []query.Field{"name", "email", "role_id"}).
-		OnConflict(sqlite.ResolveByRollback).
-		With([]query.Expr{query.Literal("Camille2"), query.Literal("camille@example.com"), query.Literal(1)}).
+		With(
+			query.Values("Camille2", "camille@example.com", 1),
+			query.Values("florent3", "florent@email.com", 3),
+		).
 		End()
 
 	fmt.Println(insertStmt)
