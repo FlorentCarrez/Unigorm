@@ -1,6 +1,8 @@
 package query
 
-import "database/sql"
+import (
+	"database/sql"
+)
 
 type CloserTypes[C Config] interface {
 	*RawQuery[C] | *RawStmt[C] | *ReturningRawStmt[C]
@@ -78,11 +80,20 @@ func (c *ClosingSQL[C, Closing]) End() Closing {
 
 // Helper method. Overriding one of them means overriding all of them
 
-func (c *GenericBasicClause[P, N]) Err() error          { return c.prev.Err() }
+// prev method related => needs to be re-implemented
+
+func (c *GenericBasicClause[P, N]) Err() error {
+	if Clause(c.prev) == nil {
+		return nil
+	}
+
+	return c.prev.Err()
+}
+func (c *GenericBasicClause[P, N]) DB() *sql.DB         { return c.prev.DB() }
 func (c *GenericBasicClause[P, N]) Prev() Clause        { return c.prev }
+func (c *GenericBasicClause[P, N]) setPrev(prev P)      { c.prev = prev }
+func (c *GenericBasicClause[P, N]) SetPrev(prev Clause) { c.setPrev(prev.(P)) }
+
 func (c *GenericBasicClause[P, N]) Next() Clause        { return c.next }
 func (c *GenericBasicClause[P, N]) setNext(next N)      { c.next = next }
-func (c *GenericBasicClause[P, N]) setPrev(prev P)      { c.prev = prev }
 func (c *GenericBasicClause[P, N]) SetNext(next Clause) { c.setNext(next.(N)) }
-func (c *GenericBasicClause[P, N]) SetPrev(prev Clause) { c.setPrev(prev.(P)) }
-func (c *GenericBasicClause[P, N]) DB() *sql.DB         { return c.prev.DB() }

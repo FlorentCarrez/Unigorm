@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"reflect"
 
 	_ "github.com/mattn/go-sqlite3"
 
@@ -60,4 +61,20 @@ func main() {
 	result, err = sqlQuery.Run()
 
 	fmt.Println(result, err)
+
+	updateStmt := rawBuilder.Updater.
+		Update(query.Table("users")).
+		Set("name", query.Literal("camille")).
+		Where(query.Eq(query.Field("name"), query.Literal("Camille"))).
+		End().Returning(query.Field("name"), query.Field("email"))
+
+	fmt.Println(updateStmt)
+	fmt.Println(updateStmt.SQLCode())
+
+	result, err = updateStmt.Run()
+
+	fmt.Println(result, err)
+
+	m, _ := reflect.TypeFor[*query.Updater[sqlite.Config]]().MethodByName("Prev")
+	fmt.Println(m.Index == 0)
 }

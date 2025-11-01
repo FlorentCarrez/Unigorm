@@ -7,12 +7,14 @@ import (
 type RawBuilder[C Config] struct {
 	Selecter[C]
 	Inserter[C]
+	Updater[C]
 }
 
 func NewRawBuilder[C Config](db *sql.DB) *RawBuilder[C] {
 	return &RawBuilder[C]{
 		Selecter[C]{db: db},
 		Inserter[C]{db: db},
+		Updater[C]{db: db},
 	}
 }
 

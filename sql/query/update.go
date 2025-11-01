@@ -1,6 +1,9 @@
 package query
 
-import "database/sql"
+import (
+	"database/sql"
+	"errors"
+)
 
 type Updater[C Config] = UpdateClause[C]
 
@@ -70,8 +73,21 @@ func (s *SetClause[C]) Values() []any {
 	return values
 }
 
+func (s *SetClause[C]) Err() error {
+	var err error
+
+	if len(s.sets) == 0 {
+		err = errors.New("no set clause")
+	}
+
+	return errors.Join(s.prev.Err(), err)
+}
+
+func (s *SetClause[C]) DB() *sql.DB  { return s.prev.DB() }
+func (s *SetClause[C]) Prev() Clause { return s.prev }
 func (s *SetClause[C]) setPrev(c *UpdateClause[C]) {
 	s.UpdateFilter.SetPrev(s)
+	s.next = &s.UpdateFilter
 	s.prev = c
 }
 
