@@ -167,3 +167,13 @@ func (r *returningClause[C]) GetReturnedValues() []query.Expr {
 func (Config) Returning() query.Returning {
 	return &returningClause[Config]{}
 }
+
+const Distinct = query.BoolBinop("IS DISTINCT FROM")
+
+func IsDistinct(f query.Field, from query.Expr) query.BinOpExpr[query.BoolBinop] {
+	return query.BinOpExpr[query.BoolBinop]{
+		Left:     f,
+		Right:    from,
+		Operator: Distinct,
+	}
+}

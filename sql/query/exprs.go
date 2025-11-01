@@ -73,6 +73,7 @@ const (
 	MULTIPLY = Binop("*")
 	DIVIDE   = Binop("/")
 
+	IS                    = BoolBinop("IS")
 	EQUAL                 = BoolBinop("=")
 	NOT_EQUAL             = BoolBinop("<>")
 	GREATER_THAN          = BoolBinop(">")
