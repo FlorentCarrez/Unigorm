@@ -3,7 +3,6 @@ package main
 import (
 	"database/sql"
 	"fmt"
-	"reflect"
 
 	_ "github.com/mattn/go-sqlite3"
 
@@ -45,6 +44,13 @@ func main() {
 
 	insertStmt := rawBuilder.Inserter.
 		InsertInto(query.Table("users"), []query.Field{"name", "email", "role_id"}).
+		OnConflict(new(sqlite.Upsert).
+			OverConstraintFields("email").
+			Set(
+				query.Assignment{Field: "name", Value: query.Field("excluded.name")},
+				query.Assignment{Field: "email", Value: query.Field("excluded.email")},
+			).End,
+		).
 		With(
 			query.Values("Camille2", "camille@example.com", 1),
 			query.Values("florent3", "florent@email.com", 3),
@@ -64,8 +70,8 @@ func main() {
 
 	updateStmt := rawBuilder.Updater.
 		Update(query.Table("users")).
-		Set("name", query.Literal("camille")).
-		Where(query.Eq(query.Field("name"), query.Literal("Camille"))).
+		Set("name", query.Literal("Camille")).
+		Where(query.Eq(query.Field("name"), query.Literal("Camille2"))).
 		End().Returning(query.Field("name"), query.Field("email"))
 
 	fmt.Println(updateStmt)
@@ -75,6 +81,4 @@ func main() {
 
 	fmt.Println(result, err)
 
-	m, _ := reflect.TypeFor[*query.Updater[sqlite.Config]]().MethodByName("Prev")
-	fmt.Println(m.Index == 0)
 }

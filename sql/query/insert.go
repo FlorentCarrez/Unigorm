@@ -87,7 +87,7 @@ func (c *ConflictClause[C]) OnConflict(setup ConflictHandlerSetup) *InsertValues
 		c.inserter.SetNext(errorClause)
 
 		next := &InsertValues[C]{
-			GenericBasicClause: GenericBasicClause[Clause, Clause]{
+			BasicClause: BasicClause{
 				prev: errorClause,
 				next: c.next,
 			},
@@ -104,7 +104,7 @@ func (c *ConflictClause[C]) OnConflict(setup ConflictHandlerSetup) *InsertValues
 }
 
 type InsertValues[C Config] struct {
-	GenericBasicClause[Clause, Clause]
+	BasicClause
 	isSelect bool
 	values   [][]Expr // must be early expr
 }

@@ -128,8 +128,14 @@ func (r *RawStmt[C]) prepare() error {
 
 	if inserter, ok := first.(*Inserter[C]); ok {
 		if inserter.conflictHandler2 != nil {
-			return inserter.conflictHandler2.HandleConflict(inserter)
+			if err := inserter.conflictHandler2.HandleConflict(inserter); err != nil {
+				return err
+			}
 		}
+	}
+
+	for r.last.Next() != nil && r.last.Next() != r.last {
+		r.last = r.last.Next()
 	}
 
 	r.prepared = true
