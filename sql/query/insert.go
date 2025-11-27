@@ -1,9 +1,9 @@
 package query
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/jmoiron/sqlx"
 )
 
 type OnConflict[C Config] struct {
@@ -19,7 +19,7 @@ type Inserter[C Config] = InsertClause[C]
 
 type InsertClause[C Config] struct {
 	BasicClause
-	db               *sql.DB
+	db               *sqlx.DB
 	table            TableSource
 	cols             []Field
 	conflictHandler  Clause
@@ -51,7 +51,7 @@ func (i *InsertClause[C]) InternalSQL() string {
 }
 func (i *InsertClause[C]) Values() []any { return nil }
 
-func (i *InsertClause[C]) DB() *sql.DB  { return i.db }
+func (i *InsertClause[C]) DB() *sqlx.DB { return i.db }
 func (i *InsertClause[C]) Prev() Clause { return nil }
 func (i *InsertClause[C]) Err() error   { return nil }
 

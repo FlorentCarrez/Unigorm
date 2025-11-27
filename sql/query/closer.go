@@ -1,7 +1,7 @@
 package query
 
 import (
-	"database/sql"
+	"github.com/jmoiron/sqlx"
 )
 
 type CloserTypes[C Config] interface {
@@ -12,7 +12,7 @@ type Closer[C Config, CloserT CloserTypes[C]] interface {
 	Prev() Clause
 	Err() error
 	SetPrev(prev Clause)
-	DB() *sql.DB
+	DB() *sqlx.DB
 	End() CloserT
 }
 
@@ -89,7 +89,7 @@ func (c *GenericBasicClause[P, N]) Err() error {
 
 	return c.prev.Err()
 }
-func (c *GenericBasicClause[P, N]) DB() *sql.DB         { return c.prev.DB() }
+func (c *GenericBasicClause[P, N]) DB() *sqlx.DB        { return c.prev.DB() }
 func (c *GenericBasicClause[P, N]) Prev() Clause        { return c.prev }
 func (c *GenericBasicClause[P, N]) setPrev(prev P)      { c.prev = prev }
 func (c *GenericBasicClause[P, N]) SetPrev(prev Clause) { c.setPrev(prev.(P)) }

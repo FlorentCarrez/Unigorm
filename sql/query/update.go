@@ -1,19 +1,19 @@
 package query
 
 import (
-	"database/sql"
 	"errors"
+	"github.com/jmoiron/sqlx"
 )
 
 type Updater[C Config] = UpdateClause[C]
 
 type UpdateClause[C Config] struct {
 	BasicClause
-	db    *sql.DB
+	db    *sqlx.DB
 	table TableSource
 }
 
-func (u *UpdateClause[C]) DB() *sql.DB { return u.db }
+func (u *UpdateClause[C]) DB() *sqlx.DB { return u.db }
 func (u *UpdateClause[C]) InternalSQL() string {
 	code := "UPDATE " + u.table.InternalSQL()
 
@@ -83,7 +83,7 @@ func (s *SetClause[C]) Err() error {
 	return errors.Join(s.prev.Err(), err)
 }
 
-func (s *SetClause[C]) DB() *sql.DB  { return s.prev.DB() }
+func (s *SetClause[C]) DB() *sqlx.DB { return s.prev.DB() }
 func (s *SetClause[C]) Prev() Clause { return s.prev }
 func (s *SetClause[C]) setPrev(c *UpdateClause[C]) {
 	s.UpdateFilter.SetPrev(s)

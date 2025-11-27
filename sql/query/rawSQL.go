@@ -1,7 +1,12 @@
 package query
 
 import (
+	"context"
 	"database/sql"
+	"fmt"
+	"reflect"
+
+	"github.com/jmoiron/sqlx"
 )
 
 type RawBuilder[C Config] struct {
@@ -10,7 +15,7 @@ type RawBuilder[C Config] struct {
 	Updater[C]
 }
 
-func NewRawBuilder[C Config](db *sql.DB) *RawBuilder[C] {
+func NewRawBuilder[C Config](db *sqlx.DB) *RawBuilder[C] {
 	return &RawBuilder[C]{
 		Selecter[C]{db: db},
 		Inserter[C]{db: db},
@@ -24,7 +29,7 @@ type RawQuery[C Config] struct {
 	config    C
 }
 
-func (r RawQuery[C]) DB() *sql.DB {
+func (r RawQuery[C]) DB() *sqlx.DB {
 	return r.last.DB()
 }
 
@@ -42,14 +47,18 @@ func (r RawQuery[C]) SQLCode() (string, []any) {
 	return r.config.Placeholder(r.InternalSQL(), r.Values())
 }
 
-func (r RawQuery[C]) Run() ([]map[string]any, error) {
+func (r RawQuery[C]) Query(ctx context.Context) (*sqlx.Rows, error) {
 	code, values := r.SQLCode()
 
 	if err := r.last.Err(); err != nil {
 		return nil, err
 	}
 
-	rows, err := r.DB().Query(code, values...)
+	return r.DB().QueryxContext(ctx, code, values...)
+}
+
+func (r RawQuery[C]) Run(ctx context.Context) ([]map[string]any, error) {
+	rows, err := r.Query(ctx)
 
 	if err != nil {
 		return nil, err
@@ -60,27 +69,39 @@ func (r RawQuery[C]) Run() ([]map[string]any, error) {
 	var results []map[string]any
 
 	for rows.Next() {
-		cols := r.returning
-		rowsRef := make([]any, len(cols))
+		result := make(map[string]any)
 
-		for i := range rowsRef {
-			rowsRef[i] = new(any)
-		}
-
-		if err := rows.Scan(rowsRef...); err != nil {
+		if err := rows.MapScan(result); err != nil {
 			return nil, err
-		}
-
-		result := make(map[string]any, len(cols))
-
-		for i, col := range cols {
-			result[Stringify(col)] = *rowsRef[i].(*any)
 		}
 
 		results = append(results, result)
 	}
 
 	return results, nil
+}
+
+func (r RawQuery[C]) RunInto(ctx context.Context, res any) error {
+	code, values := r.SQLCode()
+
+	if err := r.last.Err(); err != nil {
+		return err
+	}
+
+	typ := reflect.TypeOf(res)
+
+	switch typ.Kind() {
+	case reflect.Ptr:
+		typ = typ.Elem()
+	default:
+		return fmt.Errorf("expected a pointer to a struct; got %s", typ.Kind())
+	}
+
+	if typ.Kind() != reflect.Array || typ.Elem().Kind() != reflect.Slice {
+		return r.DB().GetContext(ctx, res, code, values...)
+	}
+
+	return r.DB().SelectContext(ctx, res, code, values...)
 }
 
 // ------- stmt
@@ -91,7 +112,7 @@ type RawStmt[C Config] struct {
 	config   C
 }
 
-func (r RawStmt[C]) DB() *sql.DB {
+func (r RawStmt[C]) DB() *sqlx.DB {
 	return r.last.DB()
 }
 
@@ -143,7 +164,7 @@ func (r *RawStmt[C]) prepare() error {
 	return nil
 }
 
-func (r *RawStmt[C]) Run() (sql.Result, error) {
+func (r *RawStmt[C]) Run(ctx context.Context) (sql.Result, error) {
 	if err := r.prepare(); err != nil {
 		return nil, err
 	}
@@ -158,7 +179,7 @@ func (r *RawStmt[C]) Run() (sql.Result, error) {
 		return nil, err
 	}
 
-	return r.DB().Exec(code, values...)
+	return r.DB().ExecContext(ctx, code, values...)
 }
 
 type ReturningRawStmt[C Config] struct {

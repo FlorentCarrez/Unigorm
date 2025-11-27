@@ -1,9 +1,9 @@
 package query
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/jmoiron/sqlx"
 	"strings"
 )
 
@@ -25,7 +25,7 @@ func Stringify(elem SQLElement) string {
 type SQLCode interface {
 	SQLElement
 	SQLCode() (string, []any, error)
-	DB() *sql.DB
+	DB() *sqlx.DB
 }
 
 // Expr represents all the sql expressions
@@ -37,7 +37,7 @@ type Expr interface {
 
 type Clause interface {
 	SQLElement
-	DB() *sql.DB
+	DB() *sqlx.DB
 	Prev() Clause
 	Next() Clause
 	SetPrev(prev Clause)

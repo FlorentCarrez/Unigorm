@@ -1,8 +1,9 @@
 package main
 
 import (
-	"database/sql"
+	"context"
 	"fmt"
+	"github.com/jmoiron/sqlx"
 
 	_ "github.com/mattn/go-sqlite3"
 
@@ -11,7 +12,7 @@ import (
 )
 
 func main() {
-	db, err := sql.Open("sqlite3", "example/example1.sqlite")
+	db, err := sqlx.Open("sqlite3", "example/example1.sqlite")
 
 	if err != nil {
 		panic(err)
@@ -38,7 +39,7 @@ func main() {
 
 	fmt.Println(sqlQuery)
 
-	result, err := sqlQuery.Run()
+	result, err := sqlQuery.Run(context.TODO())
 
 	fmt.Println(result, err)
 
@@ -64,7 +65,7 @@ func main() {
 
 	fmt.Println(sqlQuery.SQLCode())
 
-	result, err = sqlQuery.Run()
+	result, err = sqlQuery.Run(context.TODO())
 
 	fmt.Println(result, err)
 
@@ -77,7 +78,7 @@ func main() {
 	fmt.Println(updateStmt)
 	fmt.Println(updateStmt.SQLCode())
 
-	result, err = updateStmt.Run()
+	result, err = updateStmt.Run(context.TODO())
 
 	fmt.Println(result, err)
 

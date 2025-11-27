@@ -1,16 +1,16 @@
 package query
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/jmoiron/sqlx"
 )
 
 type Selecter[C Config] = SelectClause[C, *RawQuery[C]]
 
 type SelectClause[C Config, CL CloserTypes[C]] struct {
 	BasicClause
-	db         *sql.DB
+	db         *sqlx.DB
 	distinct   bool
 	selections []Expr
 }
@@ -19,7 +19,7 @@ func (s *SelectClause[C, CL]) GetReturnedValues() []Expr {
 	return s.selections
 }
 
-func (s *SelectClause[C, CL]) DB() *sql.DB {
+func (s *SelectClause[C, CL]) DB() *sqlx.DB {
 	if s.db != nil {
 		return s.db
 	}
@@ -125,7 +125,7 @@ func (j *JoinsClause[C, CL]) SetPrev(prev Clause) {
 	j.WhereClause.SetPrev(prev)
 }
 
-func (j *JoinsClause[C, CL]) DB() *sql.DB { return j.Prev().DB() }
+func (j *JoinsClause[C, CL]) DB() *sqlx.DB { return j.Prev().DB() }
 
 func (j *JoinsClause[C, CL]) Err() error {
 	err := j.Prev().Err()
@@ -197,7 +197,7 @@ func (w *WhereClause[C, CL]) SetPrev(prev Clause) {
 	w.GroupByClause.SetPrev(prev)
 }
 
-func (w *WhereClause[C, CL]) DB() *sql.DB { return w.Prev().DB() }
+func (w *WhereClause[C, CL]) DB() *sqlx.DB { return w.Prev().DB() }
 
 func (w *WhereClause[C, CL]) Err() error {
 	if !w.condition.IsEarlyExpr() {
